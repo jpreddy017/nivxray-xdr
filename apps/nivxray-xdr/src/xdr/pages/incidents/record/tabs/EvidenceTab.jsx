@@ -13,6 +13,7 @@
  * Zero fabrication — states come straight from the backend pointer.
  */
 import React from "react";
+import CrucibleEvidence from "./CrucibleEvidence";
 import {
   Monitor, User, FileText, Network, Mail, Cloud, ArrowRight,
 } from "lucide-react";
@@ -146,6 +147,10 @@ export default function EvidenceTab({ incident }) {
           Evidence counts sourced from authoritative NivXRay APIs · never fabricated.
         </div>
       </div>
+      {import.meta.env.VITE_CRUCIBLE_EVIDENCE === "true" && (
+        <CrucibleEvidence key={JSON.stringify([incident.id, incident.tenant])}
+                            id={incident.id} tenant={incident.tenant} />
+      )}
     </div>
   );
 }
