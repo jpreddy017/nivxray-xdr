@@ -1,5 +1,5 @@
 {
-  "installCommand": "yarn install --production=false --frozen-lockfile",
+  "installCommand": "yarn install --production=false",
   "buildCommand": "test \"$VERCEL_ENV\" = preview && CI=false GENERATE_SOURCEMAP=false REACT_APP_BACKEND_URL= yarn build",
   "outputDirectory": "build",
   "framework": null,
