@@ -433,6 +433,11 @@ api.include_router(static_docs_router)
 # requires a separate ADR.
 from nivxforge.router import router as nivxforge_router
 api.include_router(nivxforge_router)
+# I1 · guarded Crucible hash-only EDR bridge; separate namespace from the
+# read-only NivXForge Preview ADR. Disabled by default; no endpoint actions.
+if os.environ.get("FORGE_CRUCIBLE_BRIDGE_ENABLED", "").lower() == "true":
+    from integrations.crucible_edr.bridge import router as crucible_edr_bridge_router
+    api.include_router(crucible_edr_bridge_router)
 api.include_router(rc5_golden_router)
 api.include_router(rc5_entities_router)
 
