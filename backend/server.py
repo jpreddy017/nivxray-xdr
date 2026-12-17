@@ -433,6 +433,13 @@ api.include_router(static_docs_router)
 # requires a separate ADR.
 from nivxforge.router import router as nivxforge_router
 api.include_router(nivxforge_router)
+# Isolated pilot. Flag alone grants no access without an explicit runtime.
+if os.environ.get("FORGE_CRUCIBLE_BRIDGE_ENABLED", "").lower() == "true":
+    from deps import get_current_user as crucible_session
+    from integrations.crucible_edr.bridge import analyst_router
+    from integrations.crucible_edr.bridge import router as crucible_edr_bridge_router
+    api.include_router(crucible_edr_bridge_router)
+    api.include_router(analyst_router(crucible_session))
 api.include_router(rc5_golden_router)
 api.include_router(rc5_entities_router)
 
