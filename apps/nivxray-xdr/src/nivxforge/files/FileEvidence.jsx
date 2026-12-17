@@ -3,6 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { getIndexedFileObservations, getFileObservations } from "./fileEvidenceApi";
 import { TENANT_BOUND_EVENT } from "@/lib/tenant";
 import "./file-evidence.css";
+import SandboxPivot from "../components/SandboxPivot";
 import FileTimeline from "./FileTimeline";
 import Icon from "./TrajectoryIcon";
 import { chronological, eventKey, readComputerPage } from "./trajectoryModel.mjs";
@@ -157,7 +158,7 @@ export default function FileEvidence({ endpointId, endpointIds, computers = [], 
           <tbody>{visible.map((row) => <tr key={eventKey(row)} data-selected={selected && eventKey(selected) === eventKey(row)}>
             <td>{row.observed_at}</td><td>{computers.find((c) => c.endpoint_id === row.endpoint_id)?.hostname || row.endpoint_id}</td><td className="ft-path">{row.path}</td><td>{row.action || "Not reported"}</td>
             <td>{row.hashes?.sha256 || (Object.keys(row.hashes || {}).length ? "Other source hash" : "Hash not observed")}</td>
-            <td><button className="btn" onClick={(e) => { lastInspect.current = e?.currentTarget; setSelected(row); }} aria-label={`Inspect ${row.name || row.path}`}>Inspect</button>{row.trajectory_url && <><br /><Link to={row.trajectory_url}>Matching event in Device Trajectory</Link></>}</td>
+            <td><button className="btn" onClick={(e) => { lastInspect.current = e?.currentTarget; setSelected(row); }} aria-label={`Inspect ${row.name || row.path}`}>Inspect</button><SandboxPivot digest={row.hashes?.sha256} requireHash />{row.trajectory_url && <><br /><Link to={row.trajectory_url}>Matching event in Device Trajectory</Link></>}</td>
           </tr>)}</tbody>
         </table>{!ordered.length && <p className="ft-empty">No loaded events match these filters.</p>}</div>
         <div className="ft-pagination"><span>{ordered.length} matching loaded events</span><label>Rows <select value={pageSize} onChange={(e) => { setPageSize(Number(e.target.value)); setPage(0); }}>{[25,50,100].map((n) => <option key={n}>{n}</option>)}</select></label><button className="btn" disabled={!page} onClick={() => setPage(page - 1)}>Previous</button><span>Page {page + 1} of {Math.max(1, Math.ceil(ordered.length / pageSize))}</span><button className="btn" disabled={(page + 1) * pageSize >= ordered.length} onClick={() => setPage(page + 1)}>Next</button></div>

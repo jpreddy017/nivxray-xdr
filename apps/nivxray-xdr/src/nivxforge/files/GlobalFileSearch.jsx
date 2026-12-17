@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import api from '@/lib/api';
 import { activeTenant, TENANT_BOUND_EVENT } from '@/lib/tenant';
+import SandboxPivot from '../components/SandboxPivot';
 import FileEvidence from './FileEvidence';
 import './file-evidence.css';
 
@@ -115,6 +116,7 @@ export default function GlobalFileSearch() {
         <label>End (UTC, exclusive)<input required type="datetime-local" value={end} onChange={e => setEnd(e.target.value)} /></label>
         <button className="btn" disabled={busy || !tenant}>Search all devices</button>
       </form>
+      <SandboxPivot digest={['sha256', 'auto'].includes(kind) ? key.trim() : ''} />
       {error && <p role="alert" className="ft-error">{String(error)}</p>}
       {busy && <p role="status">Searching indexed evidence…</p>}
       {data && <>

@@ -1,0 +1,16 @@
+.cr-review{background:var(--panel);color:var(--text);border:1px solid var(--border);border-radius:9px;padding:18px;min-width:0;overflow-wrap:anywhere;font-size:14px}
+.cr-review__line{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.cr-review__line>svg{color:var(--cyan)}
+.cr-review p,.cr-review small,.cr-review dt{color:var(--text-dim);line-height:1.55}
+.cr-review p{margin:10px 0}
+.cr-review small{font-size:12px;display:block}
+.cr-review button{display:inline-flex;align-items:center;gap:6px;background:var(--panel2);border:1px solid var(--border);border-radius:6px;padding:8px 12px;cursor:pointer;font:inherit;color:var(--text)}
+.cr-review button:hover,.cr-review button:focus-visible{border-color:var(--cyan)}
+.cr-review button:disabled{opacity:.65;cursor:default}
+.cr-review__line button{margin-left:auto;font-size:13px}
+.cr-review .cr-review__request{border-color:var(--cyan);color:var(--cyan);margin:2px 0 14px;font-weight:600}
+.cr-review__receipt{margin:16px 0}
+.cr-review__receipt dl{padding:14px 0;display:grid;grid-template-columns:minmax(110px,auto) minmax(0,1fr);gap:8px 18px;border-block:1px solid var(--border);font-size:13px}
+.cr-review__receipt dd{margin:0}
+.cr-review[data-state="verified"] .cr-review__line>svg{color:var(--mint)}
+@media(max-width:570px){.cr-review__receipt dl{grid-template-columns:minmax(0,1fr)}.cr-review__line button{margin-left:0}}

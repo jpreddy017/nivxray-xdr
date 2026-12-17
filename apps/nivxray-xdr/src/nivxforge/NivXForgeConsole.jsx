@@ -16,7 +16,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import {
-  LayoutGrid, ShieldAlert, Radar, GitBranch, FileText, Wifi,
+  LayoutGrid, ShieldAlert, Radar, GitBranch, FileText, Wifi, FlaskConical,
   Search, Camera, Terminal, ArrowRightLeft,
   ArrowLeft, Download, List, ScrollText, SlidersHorizontal, ShieldOff,
   BookOpen, Monitor } from "lucide-react";
@@ -24,6 +24,7 @@ import {
 import { NivxrayMark } from "@/components/brand/NivxrayBrand";
 import EdrSidebar, { readCollapsed, setCollapsedGlobal } from "./EdrSidebar";
 import XdrContextBar from "@/xdr/components/XdrContextBar";
+import { sandboxEnabled } from "./components/SandboxPivot";
 import { useAuth } from "@/lib/auth";
 // Product identity comes from the shared BRANDS table, never a literal: the
 // EDR console previously hard-coded "NIVXFORGE EDR" in its own chrome, which
@@ -80,6 +81,8 @@ const NAV = [
         + "implemented in this wave." },
     { key: "files", label: "Files", icon: FileText,
       to: "/edr/files" },
+    ...(sandboxEnabled ? [{ key: "crucible", label: "Crucible Sandbox", icon: FlaskConical,
+      to: "/edr/crucible/analysis" }] : []),
     { key: "network", label: "Network", icon: Wifi,
       reason: "Endpoint-observed connections and DNS are not collected by "
         + "the current sensor." },

@@ -34,7 +34,7 @@ import IncidentIntelligenceContext from "@/xdr/intelligence/IncidentIntelligence
 import IncidentEntities from "@/xdr/incidents/IncidentEntities";
 import RecommendedActions from "@/xdr/incidents/RecommendedActions";
 import IncidentProvenance from "@/xdr/incidents/IncidentProvenance";
-import InvestigationPivots from "@/xdr/incidents/InvestigationPivots";
+import InvestigationPivots from "@/xdr/incidents/InvestigationPivots.jsx";
 import IncidentStoryDepth from "@/xdr/incidents/IncidentStoryDepth";
 import IncidentVerdictExplainability from "@/xdr/incidents/IncidentVerdictExplainability";
 

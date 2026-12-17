@@ -90,6 +90,7 @@ const EdrReserved = lazy(() =>
 );
 
 // Reserved endpoint-console tabs — each is a tiny stub in the source.
+const EdrCruciblePage = lazy(() => import("@/nivxforge/pages/EdrCruciblePage"));
 const EdrFilesPage      = lazy(() => import("@/nivxforge/pages/EdrFilesPage"));
 const EdrNetworkPage    = lazy(() => import("@/nivxforge/pages/EdrReservedPages").then(m => ({ default: m.EdrNetworkPage })));
 const EdrHuntingPage    = lazy(() => import("@/nivxforge/pages/EdrReservedPages").then(m => ({ default: m.EdrHuntingPage })));
@@ -376,6 +377,7 @@ export default function App() {
         {/* Y1 · D-2 · permanent context-preserving compatibility route. */}
         <Route path="/xdr/edr/device-trajectory" element={<EdrTrajectoryRedirect />} />
         <Route path="/edr/device-trajectory" element={<Protected><DeviceTrajectoryEntry /></Protected>} />
+        <Route path="/edr/crucible/:view?" element={<Protected><EdrCruciblePage /></Protected>} />
         <Route path="/edr/files"         element={<Protected><EdrFilesPage /></Protected>} />
         <Route path="/edr/network"       element={<Protected><EdrNetworkPage /></Protected>} />
         <Route path="/edr/hunting"       element={<Protected><EdrHuntingPage /></Protected>} />

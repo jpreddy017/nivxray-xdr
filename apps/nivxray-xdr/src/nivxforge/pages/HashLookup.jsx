@@ -26,8 +26,8 @@ function match(data, tenant, hash) {
     data.computers <= data.sightings && Date.parse(data.end) - Date.parse(data.start) === WINDOW_MS;
 }
 
-function SearchForm({ tenant }) {
-  const [value, setValue] = React.useState("");
+function SearchForm({ tenant, initialHash = "", onDigest, prevalence }) {
+  const [value, setValue] = React.useState(initialHash);
   const [result, setResult] = React.useState(null);
   const current = React.useRef(null);
   const hash = value.trim().toLowerCase();
@@ -60,6 +60,10 @@ function SearchForm({ tenant }) {
     event.preventDefault();
     if (!validHash(hash)) return setResult({error:"Enter all 64 hexadecimal characters of the SHA-256."});
     if (activeTenant() !== tenant || current.current) return;
+    if (onDigest) {
+      onDigest(hash);
+      if (!prevalence) return;
+    }
     const controller = current.current = new AbortController();
     const stillCurrent = () => !controller.signal.aborted && activeTenant() === tenant;
     setResult({loading:true});
@@ -90,20 +94,21 @@ function SearchForm({ tenant }) {
     <section className="nv-hash" aria-label="File investigation">
       <div className="nv-hash__title">
         <span aria-hidden="true"><Hash size={20}/></span>
-        <div><h2>File investigation</h2>
-          <p>{eligible ? "Endpoint sightings · Last 14 days" : "Search authorized devices by file hash"}</p>
+        <div><h2>{onDigest ? "File SHA-256" : "File investigation"}</h2>
+          <p>{onDigest && !prevalence ? "Filter evidence for this file" : eligible ? "Endpoint sightings · Last 14 days" : "Search authorized devices by file hash"}</p>
         </div>
       </div>
       {eligible && <form onSubmit={lookup} aria-busy={!!result?.loading}>
         <input aria-label="File SHA-256" placeholder="Paste a SHA-256 hash" autoComplete="off"
                spellCheck={false} value={value} maxLength={128} aria-invalid={!!result?.error && !validHash(hash)}
-               onChange={e => { reset(); setValue(e.target.value); }}/>
+               onChange={e => { reset(); setValue(e.target.value); onDigest?.(""); }}/>
         <button type="submit" disabled={!!result?.loading || !hash}>
-          <Search size={15} aria-hidden="true"/>{result?.loading ? "Checking…" : "Check hash"}
+          <Search size={15} aria-hidden="true"/>{result?.loading ? "Checking…" : onDigest && !prevalence ? "Apply hash" : "Check hash"}
         </button>
       </form>}
-      <Link to={target}>Open Files <ArrowUpRight size={15} aria-hidden="true"/></Link>
-      {result && <div className="nv-hash__result" role="status">
+      {onDigest && value && <button type="button" onClick={() => { reset(); setValue(""); onDigest(""); }}>Clear</button>}
+      <Link to={onDigest ? "/edr/files" : target}>Open Files <ArrowUpRight size={15} aria-hidden="true"/></Link>
+      {result && (!onDigest || prevalence || result.error) && <div className="nv-hash__result" role="status">
         {result.loading ? "Reading endpoint observations…" : result.error || <>
           <strong>{data.sightings.toLocaleString()} {data.sightings === 1 ? "sighting" : "sightings"}</strong>
           <strong>{data.computers.toLocaleString()} {data.computers === 1 ? "computer" : "computers"}</strong>
@@ -114,10 +119,11 @@ function SearchForm({ tenant }) {
   );
 }
 
-export default function HashLookup({ customer, blocked }) {
+export default function HashLookup({ customer, blocked, initialHash, onDigest, prevalence }) {
   const { user, loading } = useAuth() || {};
   const selected = React.useSyncExternalStore(subscribe, activeTenant, () => null);
   const tenant = !blocked && !loading && user?.email && !user.disabled && !user.must_change_password &&
     selected === customer && /^[\w][\w.-]{0,79}$/.test(customer || "") ? customer : null;
-  return <SearchForm key={JSON.stringify([tenant,user?.email])} tenant={tenant} />;
+  return <SearchForm key={JSON.stringify([tenant,user?.email])} tenant={tenant}
+                     initialHash={initialHash} onDigest={onDigest} prevalence={prevalence} />;
 }

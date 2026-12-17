@@ -35,7 +35,7 @@
   ],
   "rewrites": [
     {
-      "source": "/((?!api/edr-hash-evidence(?:/|$)).*)",
+      "source": "/((?!api/(?:edr-hash-evidence|crucible-evidence)(?:/|$)).*)",
       "destination": "/index.html"
     }
   ]

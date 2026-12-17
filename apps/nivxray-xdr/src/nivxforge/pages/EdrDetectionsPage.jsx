@@ -10,6 +10,7 @@ import React, { useEffect, useState } from "react";
 import { useSearchParams, Link } from "react-router-dom";
 import { ExternalLink, ShieldAlert, Loader2 } from "lucide-react";
 
+import SandboxPivot from "../components/SandboxPivot";
 import NivXForgeConsole, { useIncidentContext } from "@/nivxforge/NivXForgeConsole";
 import { listEdrDetections, listEndpointDetections } from "@/nivxforge/edrApi";
 import { EndpointNotResolved,
@@ -142,6 +143,7 @@ const EndpointDetections = ({ endpointId, incidentId }) => {
                     >
                       Trajectory <ExternalLink size={9} />
                     </Link>
+                    <SandboxPivot digest={r.file?.hashes?.sha256 || r.file?.sha256 || r.file_sha256} requireHash />
                   </td>
                 </tr>
               ))}
@@ -204,6 +206,7 @@ export default function EdrDetectionsPage() {
             + "preserved."}
       </div>
 
+      <SandboxPivot />
       {endpointId && <EndpointDetections endpointId={endpointId}
                                          incidentId={ctx.incident_id} />}
 
@@ -291,6 +294,7 @@ export default function EdrDetectionsPage() {
                         >
                           Trajectory <ExternalLink size={10} />
                         </Link>
+                        <SandboxPivot digest={r.file?.hashes?.sha256 || r.file?.sha256 || r.file_sha256} requireHash />
                       </td>
                     </tr>
                   );
