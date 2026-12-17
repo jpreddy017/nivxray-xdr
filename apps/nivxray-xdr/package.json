@@ -12,6 +12,7 @@
     "lint": "eslint . --ext js,jsx"
   },
   "dependencies": {
+    "@vercel/functions": "3.3.0",
     "@vitejs/plugin-react": "^4.3.2",
     "axios": "^1.7.7",
     "d3": "^7.9.0",

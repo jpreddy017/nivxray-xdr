@@ -22,6 +22,7 @@
  *     edge.  Nothing is joined.
  *   • Every view states what is NOT known.
  */
+import CruciblePivot from "@/xdr/components/CruciblePivot";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
@@ -265,6 +266,10 @@ export default function XdrFleetFileTrajectoryPage() {
       <div className="page-sub" data-testid="fleet-truth-banner">
         Evidence-first cross-endpoint file / artifact investigation · {TRUTH_BANNER}
       </div>
+
+      {keyType === "sha256" && /^[a-f0-9]{64}$/i.test(keyValue) && (
+        <CruciblePivot mode="file" digest={keyValue} />
+      )}
 
       {loading && (
         <div className="x-empty" data-testid="fleet-loading">

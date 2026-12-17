@@ -39,6 +39,7 @@ import { NivxrayMark } from "@/components/brand/NivxrayBrand";
 import WorkspaceLaunch from "@/components/WorkspaceLaunch";
 import XdrContextBar from "@/xdr/components/XdrContextBar";
 import XdrRibbon from "@/xdr/components/XdrRibbon";
+import { CrucibleScope } from "@/xdr/components/CrucibleScope";
 import XdrScopeNavigator from "@/xdr/components/XdrScopeNavigator";
 import NxErrorBoundary from "@/xdr/nx/NxErrorBoundary";
 import "./xdr-console.css";
@@ -128,6 +129,8 @@ const NAV = [
         to: "/xdr/intelligence/command" },
       { key: "malware", label: "Malware Intelligence", icon: Bug,
         to: "/xdr/intelligence/malware" },
+      { key: "crucible", label: "Crucible", icon: Fingerprint,
+        to: "/xdr/intelligence/crucible" },
       { key: "mitre", label: "MITRE ATT&CK", icon: Grid3x3,
         to: "/xdr/intelligence/mitre" },
       { key: "kb", label: "Knowledge Base", icon: BookOpen, to: "/xdr/kb" },
@@ -266,6 +269,7 @@ export default function XdrShell({ children, flush = false }) {
   const access = useAccess();
   const active = useActive();
   const navigate = useNavigate();
+  const [crucibleScope, setCrucibleScope] = useState(null);
   const [expanded, setExpanded] = useState({});
   const { pathname } = useLocation();
   const [q, setQ] = useState("");
@@ -382,7 +386,7 @@ export default function XdrShell({ children, flush = false }) {
               SCOPE CONTROL ERROR · NO SCOPE GRANTED
             </span>
           )}>
-            <XdrScopeNavigator />
+            <XdrScopeNavigator onScope={setCrucibleScope} />
           </NxErrorBoundary>
         </div>
       </div>
@@ -463,7 +467,9 @@ export default function XdrShell({ children, flush = false }) {
               One boundary here contains any page failure: the navigation,
               the context bar and the ribbon survive, and the failure is
               stated instead of leaving a blank document. */}
-          <NxErrorBoundary>{children}</NxErrorBoundary>
+          <NxErrorBoundary>
+            <CrucibleScope.Provider value={crucibleScope}>{children}</CrucibleScope.Provider>
+          </NxErrorBoundary>
         </main>
         {/* Cisco XDR's persistent ribbon: pinned to the bottom of the
             viewport on every page, expanded by default, collapsible to a

@@ -114,7 +114,8 @@ function walk(dir) {
   return out;
 }
 
-const dist = new URL("../dist", import.meta.url).pathname;
+import { fileURLToPath } from "node:url";
+const dist = fileURLToPath(new URL("../dist", import.meta.url));
 let files;
 try {
   files = walk(dist);

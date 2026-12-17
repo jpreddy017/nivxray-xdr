@@ -16,6 +16,7 @@
  * Source of truth: `incident.evidence_pointers` exactly as the backend
  * projected it. No bullet is rewritten and no count is inferred.
  */
+import CruciblePivot from "@/xdr/components/CruciblePivot";
 import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 
@@ -360,6 +361,7 @@ export default function EvidenceTab({ incident }) {
 
   return (
     <div className="inv" data-testid="xdr-record-evidence">
+      <CruciblePivot mode="incident" incident={incident} />
       {focus && (
         <AnchorEvidence incident={incident} anchorId={focus}
                         onClear={clearFocus} canonical={canonical}

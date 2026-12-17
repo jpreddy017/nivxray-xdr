@@ -53,6 +53,7 @@ const XdrReservedPage         = lazy(() => import("@/xdr/pages/XdrReservedPage")
 const XdrThreatIntelPage      = lazy(() => import("@/xdr/pages/XdrThreatIntelPage"));
 const XdrIocIntelPage         = lazy(() => import("@/xdr/pages/XdrIocIntelPage"));
 const XdrCommandIntelPage     = lazy(() => import("@/xdr/pages/XdrCommandIntelPage"));
+const XdrCruciblePage         = lazy(() => import("@/xdr/pages/XdrCruciblePage"));
 const XdrMalwareIntelPage     = lazy(() => import("@/xdr/pages/XdrMalwareIntelPage"));
 const XdrAdminPage            = lazy(() => import("@/xdr/pages/XdrAdminPage"));
 const XdrMitreHeatmap         = lazy(() => import("@/xdr/pages/XdrMitreHeatmap"));
@@ -321,6 +322,7 @@ export default function App() {
         <Route path="/xdr/intelligence/threat"  element={<Protected><XdrThreatIntelPage /></Protected>} />
         <Route path="/xdr/intelligence/iocs"    element={<Protected><XdrIocIntelPage /></Protected>} />
         <Route path="/xdr/intelligence/command" element={<Protected><XdrCommandIntelPage /></Protected>} />
+        <Route path="/xdr/intelligence/crucible" element={<Protected><XdrCruciblePage /></Protected>} />
         <Route path="/xdr/intelligence/malware" element={<Protected><XdrMalwareIntelPage /></Protected>} />
         <Route path="/xdr/intelligence/mitre"   element={<Protected><XdrMitreHeatmap /></Protected>} />
         <Route path="/xdr/respond/playbooks"          element={<Protected><XdrPlaybooksPage /></Protected>} />

@@ -35,7 +35,7 @@ function useBoundIncident() {
   }, [pathname]);
 }
 
-export default function XdrScopeNavigator() {
+export default function XdrScopeNavigator({ onScope }) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const incidentId = useBoundIncident();
@@ -58,10 +58,14 @@ export default function XdrScopeNavigator() {
 
   /** Resolve the EFFECTIVE scope for the route we are on. Incident
    *  context wins: the server decides whether it locks. */
+  const sequence = React.useRef(0);
   const resolve = useCallback(async (request) => {
+    const id = ++sequence.current;
+    onScope?.(null);
     setBusy(true); setDenied(null);
     try {
       const out = await selectScope({ ...request, incidentId });
+      if (id !== sequence.current) return null;
       setEff(out);
       if (out?.basis === "INHERITED_FROM_INCIDENT") {
         setActiveTenant((out.tenant_ids || [])[0] || null);
@@ -70,15 +74,24 @@ export default function XdrScopeNavigator() {
       } else if (request.kind === "all_authorized") {
         setActiveTenant(null);
       }
+      // A request, a stored tenant or a URL is never a grant.
+      const ids = out?.tenant_ids;
+      if (out?.authorized === true && Array.isArray(ids) && ids.length === 1 &&
+          typeof ids[0] === "string" &&
+          (request.kind !== "tenant" || request.tenantId === ids[0]) &&
+          (!incidentId || out.basis === "INHERITED_FROM_INCIDENT")) {
+        onScope?.({ tenant: ids[0], email: user?.email, incidentId });
+      }
       return out;
     } catch (e) {
+      if (id !== sequence.current) return null;
       const d = e?.response?.data?.detail;
       setDenied(d || { code: "SCOPE_NOT_AUTHORIZED",
                        reason: e?.message || "scope could not be resolved" });
       setEff(null);
       return null;
-    } finally { setBusy(false); }
-  }, [incidentId]);
+    } finally { if (id === sequence.current) setBusy(false); }
+  }, [incidentId, onScope, user?.email]);
 
   useEffect(() => {
     // Incident context WINS. Sending a stored tenant selection alongside an
@@ -95,7 +108,20 @@ export default function XdrScopeNavigator() {
       ? { kind: "all_authorized" }
       : (t ? { kind: "tenant", tenantId: t } : { kind: "all_authorized" });
     resolve(request);
-  }, [resolve, incidentId]);
+    const invalidate = (event) => {
+      if (!event.key || ["nvx_tenant", "nvx_email", "nvx_token"].includes(event.key)) {
+        sequence.current += 1;
+        setBusy(false);
+        setEff(null);
+        onScope?.(null);
+      }
+    };
+    window.addEventListener("storage", invalidate);
+    return () => {
+      sequence.current += 1;
+      window.removeEventListener("storage", invalidate);
+    };
+  }, [resolve, incidentId, onScope]);
 
   // A denial that names the incident lock is a LOCK, not a loss of
   // authority — it is rendered as such.
