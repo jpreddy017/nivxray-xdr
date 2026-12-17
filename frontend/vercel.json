@@ -1,0 +1,12 @@
+{
+  "installCommand": "yarn install --production=false --frozen-lockfile",
+  "buildCommand": "test \"$VERCEL_ENV\" = preview && CI=false GENERATE_SOURCEMAP=false REACT_APP_BACKEND_URL= yarn build",
+  "outputDirectory": "build",
+  "framework": null,
+  "rewrites": [
+    {
+      "source": "/((?!api/).*)",
+      "destination": "/index.html"
+    }
+  ]
+}
