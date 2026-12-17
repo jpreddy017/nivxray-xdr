@@ -84,7 +84,7 @@ function SearchForm({ tenant }) {
   }
   const data = result?.data;
   const eligible = typeof tenant === "string" && tenant.toLowerCase() !== "default" &&
-    process.env.REACT_APP_PRODUCT_SCOPE === "edr" && window.location.origin === "https://edr.nivxforge.com";
+    process.env.REACT_APP_PRODUCT_SCOPE === "edr" && process.env.REACT_APP_EDR_EVIDENCE === true;
   const target = validHash(hash) ? "/edr/files?sha256=" + hash : "/edr/files";
   return (
     <section className="nv-hash" aria-label="File investigation">

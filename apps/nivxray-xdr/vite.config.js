@@ -25,6 +25,10 @@ export default defineConfig(({ mode }) => {
       },
     },
     define: {
+      // Only the EDR production build has a same-origin evidence function.
+      "process.env.REACT_APP_EDR_EVIDENCE": JSON.stringify(
+        process.env.VERCEL_ENV === "production" && env.REACT_APP_PRODUCT_SCOPE === "edr",
+      ),
       // Existing XDR/nivxforge code reads process.env.REACT_APP_BACKEND_URL
       // (CRA convention).  Expose the standalone-app equivalent so no
       // moved file needs edits.
