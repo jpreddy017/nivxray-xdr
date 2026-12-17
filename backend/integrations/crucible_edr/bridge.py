@@ -88,6 +88,8 @@ def authenticate(headers: Any, body: bytes,
     timestamp = headers.get("X-NivX-Timestamp", "")
     signature = headers.get("X-NivX-Signature", "")
     try:
+        if not re.fullmatch(r"[0-9]{10,11}", timestamp):
+            raise ValueError
         seconds = int(timestamp)
         if abs(now() - seconds) > _MAX_SKEW:
             raise ValueError
