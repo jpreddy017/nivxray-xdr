@@ -1,0 +1,44 @@
+.nvf-crucible {
+  container-type: inline-size;
+  min-width: 0;
+  color: var(--text);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.nvf-crucible__label {
+  --status-color: var(--text);
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  line-height: 1.35;
+  border-radius: 5px;
+  padding: 8px 10px;
+  background-color: color-mix(in srgb, var(--status-color) 10%, transparent);
+}
+.nvf-crucible:is([data-state="available"], [data-state="empty"]) .nvf-crucible__label {
+  --status-color: var(--cyan, #119991);
+}
+.nvf-crucible:is([data-state="error"], [data-state="invalid"]) .nvf-crucible__label {
+  --status-color: var(--amber, #d08700);
+}
+.nvf-crucible__label svg { color: var(--status-color); flex-shrink: 0; }
+.nvf-crucible dl { margin: 8px 0; }
+.nvf-crucible dl > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--border);
+}
+.nvf-crucible dt { font-size: 13px; }
+.nvf-crucible dd { margin: 0; font-size: 16px; font-variant-numeric: tabular-nums; font-weight: 600; }
+.nvf-crucible p { margin: 9px 0; font-size: 13px; }
+.nvf-crucible small { display: block; color: inherit; font-size: 12px; }
+@container (min-width: 420px) {
+  .nvf-crucible dl { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; }
+  .nvf-crucible dl > div { flex-direction: column; justify-content: flex-start; }
+  .nvf-crucible dd { font-size: 21px; }
+}

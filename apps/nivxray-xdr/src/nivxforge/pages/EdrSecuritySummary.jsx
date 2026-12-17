@@ -3,11 +3,12 @@ import { Bug, Inbox, Activity, Search, Rocket, BarChart3, LayoutDashboard, List,
 import {ShieldAlert, Network, Archive, Flag, ShieldCheck, History, Monitor, FlaskConical} from 'lucide-react';
 import React from 'react';
 import { Link } from 'react-router-dom';
+import CrucibleStatus from './CrucibleStatus';
 const overview = ['Threats Detected','Network Threats','Quarantines','Compromises','Exploits Prevented','Retrospective Events','Connectors Deployed','Crucible Submissions'];
 const titleIcons = {Dashboard: LayoutDashboard, Inbox, Overview: BarChart3, Events: Activity, 'Historical evidence': History, 'Compromises': ShieldOff, 'Quarantined Detections': Archive, 'Significant Compromise Observables': Fingerprint, 'Compromise Event Types': ListTree, 'Inbox Status': ListChecks, 'Environment summary': Layers, Crucible: FlaskConical, 'Statistics': Sigma, 'Quick Start': Rocket, 'P1 / P2 Incidents': Flag, 'Devices': Laptop, 'Network Threats': Radar, 'File Analysis': FileScan, 'Threats': Biohazard, 'Compromised groups': Group, 'Compromise event types': ListTree, 'Significant compromise observables': Fingerprint, 'AV Definition Status': BookCheck, 'Sightings by file': Files, 'Recorded activity': Waves, 'Fleet status': Server, 'Investigation tools': Wrench, 'Event history': CalendarClock};
 export function DashboardIcon({name}) { const Icon = titleIcons[name] || Activity; return <Icon size={18} strokeWidth={1.7} aria-hidden="true" style={{verticalAlign:'middle',marginRight:7,flexShrink:0}}/>; }
 function Panel({title, children}) {return <section className="security-panel"><h2><DashboardIcon name={title}/>{title}</h2>{children}</section>}
-export default function EdrSecuritySummary({view,fleet,failed}) {
+export default function EdrSecuritySummary({view,fleet,failed,customer,busy}) {
  const gap = failed ? 'Customer data unavailable' : 'No connected reporting source';
  const devices = fleet?.enrolled ?? '—';
  if(view==='Overview') return <><div className="security-kpis">{overview.map((label, i) => {
@@ -23,5 +24,7 @@ export default function EdrSecuritySummary({view,fleet,failed}) {
  const scale = Math.max(1,...['P1','P2'].map(key => Number.isSafeInteger(counts?.[key]) ? counts[key] : 0));
  const color = priority === 'P1' ? '#f46369' : '#f39745';
  return <div key={priority} style={{textAlign:'center'}}><div style={{height:126,display:'flex',alignItems:'center',justifyContent:'flex-end',flexDirection:'column',borderBottom:'1px solid currentColor'}}><small>{known ? count : 'Unavailable'}</small>{known && <div aria-hidden="true" style={{width:'52%',maxWidth:56,height:100*count/scale,backgroundColor:color,borderRadius:'3px 3px 0 0'}}/>}</div><b style={{display:'inline-block',marginTop:6,color}}>{priority}</b></div>;
- })}</div></figure> : <div className="priority-empty"><div><b>P1</b><b>P2</b></div><p>Incident counts unavailable</p></div>}<Link to="/xdr/incidents">Open incident queue →</Link></Panel><Panel title="Crucible"><p>Sandbox submissions and analysis results</p><small>{gap}</small></Panel><Panel title="Statistics"><p>{devices} devices enrolled</p></Panel><Panel title="Quick Start"><Link to="/edr/downloads">Open sensor downloads</Link></Panel></aside></div></>;
+ })}</div></figure> : <div className="priority-empty"><div><b>P1</b><b>P2</b></div><p>Incident counts unavailable</p></div>}<Link to="/xdr/incidents">Open incident queue →</Link></Panel><Panel title="Crucible">
+   <CrucibleStatus customer={customer} failed={failed} busy={busy} />
+ </Panel><Panel title="Statistics"><p>{devices} devices enrolled</p></Panel><Panel title="Quick Start"><Link to="/edr/downloads">Open sensor downloads</Link></Panel></aside></div></>;
 }

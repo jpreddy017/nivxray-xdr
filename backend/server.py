@@ -768,6 +768,8 @@ except Exception as _v2_exc:                             # pragma: no cover
 
 from routers.edr_dashboard import board_router
 api.include_router(board_router)
+from routers.crucible_edr_summary import release_router as crucible_edr_summary_router
+api.include_router(crucible_edr_summary_router())
 app.include_router(api)
 
 # E3 preview router mount STRIPPED for production integration (brief §b).

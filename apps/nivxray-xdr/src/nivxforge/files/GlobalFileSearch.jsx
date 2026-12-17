@@ -29,8 +29,11 @@ export default function GlobalFileSearch() {
   const saved = useRef(savedSearch(params));
   const savedDevice = useRef(params.get('device'));
   const [tenant, setTenant] = useState(activeTenant);
-  const [key, setKey] = useState(params.get('file_key') || '');
-  const [kind, setKind] = useState(saved.current?.key_type || 'auto');
+  // A digest link pre-fills the form. Only an explicit search reads endpoint records.
+  const digest = !params.has('file_key') && /^[a-fA-F0-9]{64}$/.test(params.get('sha256') || '')
+    ? params.get('sha256').toLowerCase() : '';
+  const [key, setKey] = useState(params.get('file_key') || digest);
+  const [kind, setKind] = useState(saved.current?.key_type || (digest ? 'sha256' : 'auto'));
   const [start, setStart] = useState(dateInput(saved.current?.time_start || Date.now() - 30 * day));
   const [end, setEnd] = useState(dateInput(saved.current?.time_end || Date.now()));
   const [devices, setDevices] = useState([]), [data, setData] = useState(null);
@@ -38,29 +41,49 @@ export default function GlobalFileSearch() {
   const [selection, setSelection] = useState(null);
   const [busy, setBusy] = useState(false), [error, setError] = useState('');
   const generation = useRef(0);
-  const awaitingInitialTenant = useRef(!activeTenant());
+  const currentTenant = useRef(tenant);
+  const awaitingInitialTenant = useRef(!tenant);
   useEffect(() => {
     if (saved.current && activeTenant()) { setQuery(saved.current); setRequest(saved.current); }
   }, []);
   useEffect(() => {
-    const clear = () => {
+    const clear = event => {
       const nextTenant = activeTenant();
-      if (awaitingInitialTenant.current && nextTenant) {
+      const changedSession = event?.type === 'storage' &&
+        (!event.key || event.key === 'nvx_token' || event.key === 'nvx_email');
+      if (currentTenant.current === nextTenant && !changedSession) return;
+      currentTenant.current = nextTenant;
+      if (awaitingInitialTenant.current && nextTenant && event?.type !== 'storage') {
         awaitingInitialTenant.current = false;
         setTenant(nextTenant);
         if (saved.current) { setQuery(saved.current); setRequest(saved.current); }
         return;
       }
-      savedDevice.current = null; setTenant(activeTenant()); generation.current++; setDevices([]); setData(null); setQuery(null); setRequest(null); setSelection(null); setBusy(false); setError(''); };
+      generation.current++;
+      awaitingInitialTenant.current = false;
+      savedDevice.current = null;
+      saved.current = null;
+      setTenant(nextTenant);
+      setKey(''); setKind('auto'); setDevices([]); setData(null); setQuery(null);
+      setRequest(null); setSelection(null); setBusy(false); setError('');
+      const next = new URLSearchParams(params);
+      for (const param of ['device','sha256','file_key','file_key_type','t0','t1','tenant']) next.delete(param);
+      setParams(next, {replace:true});
+    };
     window.addEventListener(TENANT_BOUND_EVENT, clear);
-    return () => window.removeEventListener(TENANT_BOUND_EVENT, clear);
-  }, []);
+    window.addEventListener('storage', clear);
+    clear();
+    return () => {
+      window.removeEventListener(TENANT_BOUND_EVENT, clear);
+      window.removeEventListener('storage', clear);
+    };
+  }, [params, setParams]);
   useEffect(() => {
-    if (!request) return undefined;
+    if (!request || !tenant || tenant !== activeTenant()) return undefined;
     const ac = new AbortController(), ticket = generation.current;
     setBusy(true); setError('');
-    api.get('/edr/files/search', {params: request, signal: ac.signal}).then(({data: d}) => {
-      if (ac.signal.aborted || ticket !== generation.current) return;
+    api.get('/edr/files/search', {params: request, headers: {'X-Tenant-Id':tenant}, signal: ac.signal}).then(({data: d}) => {
+      if (ac.signal.aborted || ticket !== generation.current || tenant !== activeTenant()) return;
       setData(d); setDevices(old => request.cursor ? [...old, ...d.devices] : d.devices);
       if (savedDevice.current) {
         const device = d.devices.find(item => item.endpoint_id === savedDevice.current);
@@ -70,7 +93,7 @@ export default function GlobalFileSearch() {
       if (!ac.signal.aborted && ticket === generation.current) setError(fileSearchError(e));
     }).finally(() => { if (!ac.signal.aborted && ticket === generation.current) setBusy(false); });
     return () => ac.abort();
-  }, [request]);
+  }, [request, tenant]);
   function submit(e) {
     e.preventDefault();
     if (!activeTenant()) { setError('Select a customer before searching its devices.'); return; }
@@ -78,7 +101,7 @@ export default function GlobalFileSearch() {
     if (!key.trim() || !Number.isFinite(a) || !Number.isFinite(b) || b <= a || b - a > 31 * day) { setError('Enter a search value and an increasing UTC range of at most 31 days.'); return; }
     const q = {key: key.trim(), key_type: kind, time_start: a, time_end: b, limit: 50};
     savedDevice.current = null; generation.current++; setDevices([]); setData(null); setSelection(null); setQuery(q); setRequest(q);
-    const next = new URLSearchParams(params); next.delete('device'); next.set('file_key', q.key); next.set('file_key_type', q.key_type); next.set('t0', String(a)); next.set('t1', String(b)); setParams(next, {replace: true});
+    const next = new URLSearchParams(params); next.delete('device'); next.delete('sha256'); next.set('file_key', q.key); next.set('file_key_type', q.key_type); next.set('t0', String(a)); next.set('t1', String(b)); setParams(next, {replace: true});
   }
   return <>
     <section className="ft-workspace global-files" aria-label="Global file search">

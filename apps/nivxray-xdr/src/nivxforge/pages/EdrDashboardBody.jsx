@@ -2,6 +2,7 @@ import { DashboardIcon as EvidenceIcon } from './EdrSecuritySummary';
 import { Info as FleetInfo } from "lucide-react";
 import EdrSecuritySummary, { DashboardIcon } from "./EdrSecuritySummary";
 import "./EdrDashboard.css";
+import HashLookup from "./HashLookup";
 /**
  * NivXForge EDR · Dashboard body (approved mockup composition).
  *
@@ -221,7 +222,10 @@ export default function EdrDashboardBody({ device = null }) {
         </div>
       )}
 
-      {view !== 'Evidence' ? <EdrSecuritySummary view={view} fleet={fleet} failed={Boolean(err)} /> : err ? null : <>
+      {view === "Dashboard" && <HashLookup blocked={Boolean(err) || board?.ok !== true}
+                                          customer={board?.tenant_id} />}
+      {view !== 'Evidence' ? <EdrSecuritySummary view={view} fleet={fleet} failed={Boolean(err)}
+        busy={busy || (!board && !err)} customer={board?.ok === true ? board.tenant_id : null} /> : err ? null : <>
       {/* ── main row 38 / 38 / 24 ────────────────────────────────────────── */}
       <div style={{ display: "grid", gap: 12,
                     gridTemplateColumns: "minmax(0,38fr) minmax(0,38fr) minmax(0,24fr)" }}>
