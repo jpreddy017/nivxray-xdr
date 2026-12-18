@@ -30,13 +30,14 @@ export function ControlReference({control,tenant,sha256,query,device}) {
     {a ? <>
       <p style={{margin:"10px 0 4px"}}><strong>Crucible · Cached static report</strong> · Inconclusive</p>
       <div>Original analysis {utc(p.completed_at * 1000)} · ClamAV daily {p.daily} reported no findings.</div>
-      <div>Linked {utc(a.linked_at)}. This reference reuses an earlier analysis. No new scan ran.</div>
+      <div>Signed report reference linked {utc(a.linked_at)}. No new scan ran.</div>
     </> : <p role="status">The endpoint reported a hash. No signed report is linked yet.</p>}
     <details style={{marginTop:8}}>
       <summary style={{cursor:"pointer"}}>Evidence identifiers</summary>
       {[["Live Query",o.command_id],["Observation",o.observation_id],...(a ? [
         ["Crucible workflow",a.workflow_id],["Crucible job",p.job_id],
-        ["Report SHA-256",p.report_sha256],["Station receipt SHA-256",a.receipt_sha256]]:[])].map(([k,v])=>
+        ["Report SHA-256",p.report_sha256],["JSON export SHA-256",a.export_sha256],
+        ["Station receipt SHA-256",a.receipt_sha256]]:[])].map(([k,v])=>
         <div key={k}>{k} · <code>{v}</code></div>)}
     </details>
   </section>;

@@ -4,6 +4,8 @@ import {cleanup, render, screen} from "@testing-library/react";
 import {afterEach, expect, it, vi} from "vitest";
 import {ControlReference, ObservationLookup} from "./ControlReference";
 import api from "@/lib/api";
+import SandboxEvidence from "./SandboxEvidence";
+vi.mock("@/lib/auth",()=>({useAuth:()=>({user:{email:"analyst@example.invalid"}})}));
 vi.mock("@/lib/api",()=>({default:{get:vi.fn()}}));
 vi.mock("@/lib/tenant",()=>({activeTenant:()=>"lab", TENANT_HEADER:"X-Tenant-Id"}));
 const file="a".repeat(64), ref="f".repeat(64);
@@ -36,4 +38,17 @@ it("keeps an unlinked endpoint observation separate",()=>{
 it("rejects a fabricated disposition",()=>{
   render(<ControlReference tenant="lab" control={{observation,analysis:{...analysis,report:{...report,verdict:"SAFE"}}}}/>);
   expect(screen.getByRole("alert")).toBeTruthy();
+});
+
+it.each(["eligible","waiting"])("shows the retained signed reference separately from the on-demand state %s", async state=>{
+  api.get.mockResolvedValueOnce({status:200,data:{schema:"nivx.crucible.handoff.v1",tenant:"lab",
+    state,sha256:file,enforcement:"DISABLED"}}).mockResolvedValueOnce({status:200,data:{control:{observation,analysis}}});
+  render(<SandboxEvidence customer="lab" sha256={file} view="reports"/>);
+  expect(await screen.findByText(/Signed report reference linked/)).toBeTruthy();
+  expect(screen.getByText("On-demand static analysis")).toBeTruthy();
+  expect(screen.queryByText(/No current signed receipt/)).toBeNull();
+  expect(screen.queryByText("Verified Crucible receipt")).toBeNull();
+  expect(screen.getByText(/JSON export SHA-256/)).toBeTruthy();
+  expect(screen.queryByText("Request static analysis")).toBeNull();
+  expect(api.get.mock.calls.map(row=>row[0])).toEqual(["/crucible-evidence","/edr/response/windows-file-control"]);
 });

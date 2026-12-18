@@ -11,7 +11,7 @@ const COUNTS = [["reports", "Static reports"], ["observations", "File observatio
 const KEYS = ["cases", "enforcement", "observations", "reports", "schema", "scope", "simulated", "tenant"];
 const STATES = {
   checking: [Loader2, "Checking access", "Reading the current customer’s case permissions."],
-  unavailable: [ShieldOff, "Unavailable", "No confirmed Crucible summary for this customer."],
+  unavailable: [ShieldOff, "Case totals unavailable", "Individual file reports are checked separately."],
   access: [ShieldOff, "Access restricted", "Your session needs access to this customer’s cases."],
   customer: [ShieldOff, "Customer unverified", "Refresh the dashboard to confirm the active customer."],
   error: [TriangleAlert, "Couldn’t load summary", "Use Refresh to check again."],
