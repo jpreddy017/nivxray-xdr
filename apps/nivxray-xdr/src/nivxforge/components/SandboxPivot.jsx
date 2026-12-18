@@ -27,11 +27,24 @@ export function useSandboxScope() {
 // The URL and history contain no file identifier. A single, short-lived
 // in-memory handoff is usable only by the same customer and analyst.
 let next = null;
+export function initialPivot(id, scope) {
+  return next && scope && next.id === id && next.tenant === scope.tenant &&
+    next.actor === scope.actor && next.expires > Date.now() && activeTenant() === scope.tenant
+    ? { sha256: next.sha256, source: next.source } : null;
+}
 export function initialDigest(id, scope) {
-  return next && next.id === id && next.tenant === scope.tenant && next.actor === scope.actor &&
-    next.expires > Date.now() ? next.sha256 : "";
+  return initialPivot(id, scope)?.sha256 || "";
 }
 export function clearPivot() { next = null; }
+
+export function stagePivot(scope, digest, source = null) {
+  if (!sandboxEnabled || !scope?.tenant || !scope.actor || scope.tenant !== activeTenant()) return null;
+  if (typeof digest !== "string" || (digest !== "" && !/^[0-9a-f]{64}$/i.test(digest))) return null;
+  const id = crypto.randomUUID();
+  next = { ...scope, id, sha256: digest.toLowerCase(), source, expires: Date.now() + 30000 };
+  setTimeout(() => { if (next?.id === id) clearPivot(); }, 30000);
+  return { state: { sandboxPivot: id } };
+}
 
 export default function SandboxPivot({ digest, requireHash }) {
   const navigate = useNavigate();
@@ -39,11 +52,8 @@ export default function SandboxPivot({ digest, requireHash }) {
   const sha256 = typeof digest === "string" && /^[0-9a-f]{64}$/i.test(digest) ? digest.toLowerCase() : "";
   if (!scope || (requireHash && !sha256)) return null;
   function open() {
-    if (activeTenant() !== scope.tenant) return;
-    const id = crypto.randomUUID();
-    next = { ...scope, id, sha256, expires: Date.now() + 30000 };
-    setTimeout(() => { if (next?.id === id) clearPivot(); }, 30000);
-    navigate("/edr/crucible/analysis", { state: { sandboxPivot: id } });
+    const handoff = stagePivot(scope, sha256);
+    if (handoff) navigate("/edr/crucible/analysis", handoff);
   }
   return <button type="button" className="btn" onClick={open}
     title={sha256 ? "Review this SHA-256 in Crucible" : "Open the Crucible file analysis workspace"}>

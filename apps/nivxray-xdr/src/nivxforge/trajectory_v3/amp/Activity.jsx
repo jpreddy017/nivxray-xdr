@@ -1,7 +1,9 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Artifacts } from "./Artifacts";
 import { GlyphIcon } from "./Glyphs";
-import { cap, fmt, narrative, short } from "./model";
+import { cap, fmt, narrative } from "./model";
+import { eventDigest } from "./fileDigest";
+import { FileHash } from "./FileHash";
 import { ACT_H, C } from "./theme";
 
 const SEV = { HIGH: C.red, CRITICAL: C.red, MEDIUM: C.amber, LOW: C.accent };
@@ -34,7 +36,8 @@ export function ActivityList({ items, sel, onSelect, hidden, height, onCtx, onOl
       style={{ overflowY: "auto", height, display: hidden ? "none" : "block", position: "relative" }}>
       <div style={{ height: items.length * ACT_H, position: "relative" }}>
         {items.slice(r0, r1).map((it, i) => {
-          const on = sel?.col === it.col, d = it.ev.e3_detection;
+          const on = sel?.col === it.col, d = it.ev.e3_detection, digest = eventDigest(it);
+          const openFile = (e, file) => onCtx?.(e, it, file);
           return (
             <div key={it.col} data-testid={`v3-activity-row-${it.col}`} data-selected={on ? "1" : "0"} onClick={() => onSelect(it)}
               onContextMenu={(e) => { e.preventDefault(); onCtx?.(e, it); }}
@@ -43,10 +46,17 @@ export function ActivityList({ items, sel, onSelect, hidden, height, onCtx, onOl
                 gridTemplateColumns: "16px minmax(0,1fr) 24px minmax(0,1fr)", gap: 8, alignItems: "center", padding: "0 14px", fontSize: 15, cursor: "pointer",
                 background: on ? C.sel : "transparent", borderBottom: `1px solid ${C.line}`, boxShadow: on ? `inset 3px 0 0 ${C.accent}` : "none", transition: "background-color .12s" }}>
               <span data-testid="dt-activity-row">{d && <svg width={13} height={12} viewBox="0 0 13 12"><path d="M6.5,0.5 L12.5,11.5 L0.5,11.5 Z" fill={SEV[d.severity] || C.amber} /></svg>}</span>
-              <b data-testid="dt-activity-actor" title={`${it.actor?.path || it.actor?.label || "Unknown"}${it.actor?.hash ? ` · ${it.actor.hash}` : ""}`}
-                style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: C.text }}>{it.actor?.hash ? short(it.actor.hash) : it.actor?.label || "Unknown"}</b>
+              <b data-testid="dt-activity-actor" title={it.actorImage || it.actor?.label || "Unknown"}
+                style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: C.text }}>
+                {it.actor?.label || "Unknown"}
+                {it.actorDigest && <FileHash digest={it.actorDigest} role="Process image" filename={it.actorImage}
+                  onCtx={openFile} compact stacked testId="dt-actor-hash" />}</b>
               <GlyphIcon it={it} />
-              <span data-testid="dt-activity-target" title={it.target?.path || it.target?.label} style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: C.label }}>{it.target?.label}</span>
+              <span data-testid="dt-activity-target" title={it.target?.path || it.target?.label}
+                style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: C.label }}>
+                {it.target?.label}
+                {digest && <FileHash digest={digest} role={it.targetIid ? "Executed image" : "File"} filename={it.target?.path}
+                  onCtx={openFile} compact stacked testId="dt-target-hash" />}</span>
             </div>);
         })}
       </div>
@@ -57,13 +67,13 @@ export function ActivityList({ items, sel, onSelect, hidden, height, onCtx, onOl
 const BRK = /([\\/=,;&?:|. -])/;
 export const wrapText = (s) => String(s ?? "").split(BRK).map((p, i) => (i % 2 ? <React.Fragment key={i}>{p}<wbr /></React.Fragment> : p));
 
-function Tok({ t, onCtx, onCopy }) {
+function Tok({ t, onCtx, it }) {
   if (typeof t === "string") return t;
   if (t.unk) return <span data-testid="v3-unknown-token" style={{ color: C.accent }}>{t.unk}</span>;
   if (t.det) return <span data-testid="v3-detection-name" style={{ color: C.red }}>{t.det}</span>;
   if (t.name) return <b data-testid="v3-narrative-name" title={t.full} style={{ color: C.label }}>{t.name}</b>;
-  if (t.hash) return <span data-testid="v3-hash-chip" className="v3-hashchip" title={`${t.hash} — click to copy`} onClick={() => onCopy(t.hash)}
-    style={{ fontFamily: "ui-monospace, Menlo, monospace", fontSize: 12, borderBottom: `1px dashed ${C.muted}`, padding: "0 2px", cursor: "copy" }}>{short(t.hash)}</span>;
+  if (t.hash) return <FileHash digest={t.hash} role={t.role}
+    filename={t.role === "Process image" ? it.actorImage : it.target?.path} onCtx={onCtx} compact />;
   return <span data-testid="v3-token" title={t.full} onClick={(e) => onCtx(e)} onContextMenu={(e) => { e.preventDefault(); onCtx(e); }}
     style={{ borderBottom: `1px dotted ${C.muted}`, cursor: "pointer", overflowWrap: "anywhere" }}>{wrapText(t.tok)}</span>;
 }
@@ -95,8 +105,8 @@ export function ActivityDetails({ it, onBack, onCtx, onCopy, height, model, comp
       </div>
       {!d && !e.findings?.length && <p data-testid="dt-no-detection-line" style={{ margin: "0 0 8px", color: C.muted, fontSize: 13 }}>
         No detection engine claimed this observation — it is telemetry reported by {e.detected_by?.[0]?.component || e.provenance?.source || "the collector"}. Absence of a detection is not a verdict of clean.</p>}
-      <div data-testid="v3-narrative">{narrative(it).map((ln, i) => <p key={i} style={{ margin: "0 0 8px" }}>{ln.map((t, j) => <Tok key={j} t={t} onCtx={onCtx} onCopy={onCopy} />)}</p>)}</div>
-      <Artifacts it={it} model={model} computer={computer} device={device} approvals={approvals} onCopy={onCopy} onSearch={onSearch} onJump={onJump} range={range} />
+      <div data-testid="v3-narrative">{narrative(it).map((ln, i) => <p key={i} style={{ margin: "0 0 8px" }}>{ln.map((t, j) => <Tok key={j} t={t} onCtx={onCtx} it={it} />)}</p>)}</div>
+      <Artifacts it={it} onCtx={onCtx} model={model} computer={computer} device={device} approvals={approvals} onCopy={onCopy} onSearch={onSearch} onJump={onJump} range={range} />
       <details data-testid="v3-evidence" style={{ marginTop: 12, color: C.muted, fontSize: 12.5 }}>
         <summary style={{ cursor: "pointer", color: C.text, fontWeight: 600, fontSize: 13.5 }}>Evidence &amp; provenance</summary>
         {ev.map(([k, v]) => <div key={k} style={{ display: "grid", gridTemplateColumns: "112px minmax(0,1fr)", gap: 8, padding: "2px 0" }}><span>{k}</span>

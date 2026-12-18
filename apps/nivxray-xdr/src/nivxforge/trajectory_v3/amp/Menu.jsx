@@ -1,5 +1,7 @@
 import React, { useState } from "react";
 import { C } from "./theme";
+import { eventDigest, sha256 } from "./fileDigest";
+import { ChevronRight, FileSearch } from "lucide-react";
 
 export const APPROVALS = [["ADD_HASH_TO_BLOCKLIST", "Add hash to block list"], ["BLOCK_APPLICATION", "Block application"],
   ["QUARANTINE_FILE", "Quarantine file"], ["ISOLATE_DEVICE", "Start Isolation"], ["STOP_ISOLATION", "Stop Isolation"],
@@ -12,12 +14,14 @@ const DEVICE_MUTATING = (isolated) => [isolated ? "STOP_ISOLATION" : "ISOLATE_DE
 
 const DT = { "copy-hash": "dt-ctx-copy-hash", "isolate-lineage": "dt-ctx-isolate-lineage", QUARANTINE_FILE: "dt-ctx-quarantine" };
 const Item = ({ id, label: l, onClick, disabled, sub, note }) => (
-  <div data-testid={`v3-ctx-${id}`} onClick={disabled ? undefined : onClick} style={{ padding: "7px 16px", cursor: disabled ? "default" : "pointer", display: "flex", alignItems: "center", gap: 8,
+  <button type="button" data-testid={`v3-ctx-${id}`} disabled={!!disabled} onClick={onClick} style={{
+    textAlign: "left", border: 0, background: "transparent", width: "100%", font: "inherit", padding: "7px 16px", cursor: disabled ? "default" : "pointer", display: "flex", alignItems: "center", gap: 8,
     color: disabled ? C.muted : C.text, transition: "background-color .1s" }}
     onMouseEnter={(e) => { if (!disabled) e.currentTarget.style.background = "rgba(110,160,255,.14)"; }} onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; }}>
-    <span style={{ flex: 1 }}>{DT[id] ? <span data-testid={DT[id]}>{l}</span> : l}</span>
+    {id === "file-analysis" && <FileSearch size={16} color={disabled ? C.muted : C.accent} aria-hidden />}
+    <span style={{ flex: 1, fontWeight: id === "file-analysis" ? 600 : undefined }}>{DT[id] ? <span data-testid={DT[id]}>{l}</span> : l}</span>
     {note && <span style={{ color: C.amber, fontSize: 11 }}>{note}</span>}
-    {sub && <span aria-hidden style={{ color: C.muted, fontSize: 15 }}>›</span>}</div>
+    {sub && <ChevronRight aria-hidden color={C.muted} size={15} />}</button>
 );
 const Sect = ({ children }) => <div style={{ padding: "6px 16px 2px", color: C.muted, fontSize: 11, letterSpacing: ".06em", borderTop: `1px solid ${C.line}`, marginTop: 4 }}>{children}</div>;
 
@@ -37,14 +41,41 @@ function DeviceItems({ menu, onAction }) {
   </>;
 }
 
-export function ContextMenu({ menu, onAction }) {
-  const it = menu.it, hash = it?.target?.hash || it?.ev?.file_sha256;
+export function ContextMenu({ menu, onAction, canAnalyze = false }) {
+  const it = menu.it, hash = menu.file ? sha256(menu.file.digest) : eventDigest(it);
+  const name = String(menu.file?.filename || "").split(/[\\/]/).pop();
+  const root = React.useRef(null);
+  React.useLayoutEffect(() => {
+    if (!menu.file) return;
+    const previous = document.activeElement;
+    root.current?.querySelector("button:not([disabled])")?.focus({ preventScroll: true });
+    return () => previous?.focus?.({ preventScroll: true });
+  }, [menu]);
+  const analyze = <Item id="file-analysis" label="Analyze file" sub={!!hash && canAnalyze}
+    disabled={!hash || !canAnalyze} note={!hash ? "No SHA-256" : !canAnalyze ? "Unavailable" : "Crucible"}
+    onClick={() => onAction("file-analysis", hash)} />;
   return (
-    <div data-testid="v3-context-menu" onClick={(e) => e.stopPropagation()} style={{ position: "fixed", left: Math.max(8, Math.min(menu.x, window.innerWidth - 280)),
-      top: Math.max(8, Math.min(menu.y, window.innerHeight - 400)), zIndex: 60, background: C.tip,
-      border: `1px solid ${C.line}`, borderRadius: 8, padding: "6px 0", minWidth: 260, fontSize: 13.5, boxShadow: "0 14px 40px rgba(0,0,0,.55)", animation: "v3in .1s ease-out" }}>
+    <div data-testid="v3-context-menu" ref={root} role="dialog" aria-label={menu.file ? "File actions" : "Actions"}
+      onClick={(e) => e.stopPropagation()} onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); onAction("close"); } }}
+      style={{ position: "fixed", left: Math.max(8, Math.min(menu.x, window.innerWidth - (menu.file ? 348 : 412))),
+        top: Math.max(8, Math.min(menu.y, window.innerHeight - (menu.file ? 272 : 540))), zIndex: 60, background: C.tip,
+        border: `1px solid ${C.line}`, borderRadius: 8, padding: "6px 0", minWidth: "min(260px, calc(100vw - 16px))",
+        width: menu.file ? 336 : "max-content", maxWidth: "calc(100vw - 18px)", maxHeight: "calc(100vh - 20px)",
+        boxSizing: "border-box", overflowY: "auto", fontSize: 13.5, boxShadow: "0 14px 40px rgba(0,0,0,.55)", animation: "v3in .1s ease-out" }}>
       <div data-testid={menu.deviceOnly ? "dt-device-actions-menu" : "dt-context-menu"}>
-      {menu.deviceOnly ? <DeviceItems menu={menu} onAction={onAction} /> : <>
+      {menu.deviceOnly ? <DeviceItems menu={menu} onAction={onAction} /> : menu.file ? <>
+        <div style={{ padding: "6px 16px 12px", borderBottom: `1px solid ${C.line}`, marginBottom: 4 }}>
+          <div style={{ color: C.muted, fontSize: 12 }}>{menu.file.role || "File"} · SHA-256</div>
+          {name && <strong dir="auto" style={{ display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{name}</strong>}
+          <code style={{ display: "block", color: C.label, overflowWrap: "anywhere", fontSize: 12, marginTop: 6 }}>{hash || "No verified file hash"}</code>
+        </div>
+        {analyze}
+        <Item id="file-trajectory" label="View File Trajectory" sub disabled={!hash} onClick={() => onAction("file-trajectory", hash)} />
+        <Item id="copy-hash" label="Copy hash" disabled={!hash} onClick={() => onAction("copy-hash", hash)} />
+        <div style={{ color: C.muted, padding: "6px 16px", fontSize: 12 }}>
+          {canAnalyze ? "Opens a hash lookup. No file is uploaded." : "Analysis requires authorized customer evidence."}
+        </div>
+      </> : <>
         <Item id="copy-hash" label={hash ? "Copy hash" : "Copy hash (not collected)"} disabled={!hash} onClick={() => onAction("copy-hash", hash)} />
         <Item id="copy-path" label="Copy path" disabled={!it?.target?.path} onClick={() => onAction("copy-path", it.target.path)} />
         <Item id="search" label="Search trajectory" onClick={() => onAction("search", it?.target?.label)} />
@@ -53,7 +84,7 @@ export function ContextMenu({ menu, onAction }) {
               label={hash ? "View File Trajectory" : "View File Trajectory (no hash on this event)"}
               disabled={!hash} sub={!!hash}
               onClick={() => onAction("file-trajectory", hash)} />
-        <Item id="file-analysis" label="File Analysis (not yet built)" sub onClick={() => onAction("nyb", "File Analysis")} />
+        {analyze}
         {/* AMP puts a camera on the event row. The wording has to be exact:
             a snapshot reads the machine NOW, it cannot reconstruct the moment
             this event was recorded. */}

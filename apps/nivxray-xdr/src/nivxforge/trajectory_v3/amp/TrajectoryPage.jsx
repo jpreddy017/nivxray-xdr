@@ -1,6 +1,8 @@
 import { ChevronDown, ChevronLeft, ChevronRight, Info, Search, X } from "lucide-react";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { stagePivot, useSandboxScope } from "@/nivxforge/components/SandboxPivot";
+import { eventDigest, sha256 } from "./fileDigest";
 import api from "@/lib/api";
 import { fileSightings } from "@/nivxforge/edrApi";
 import {
@@ -118,11 +120,13 @@ function Debug({ data, timing, deep }) {
 
 export default function TrajectoryPage({ device }) {
   const customer = useActingCustomer();
-  return <TrajectoryCanvas key={JSON.stringify([customer.state, customer.tenant, device])}
+  const sandbox = useSandboxScope();
+  return <TrajectoryCanvas sandbox={sandbox} key={JSON.stringify([customer.state, customer.tenant, device, sandbox?.actor])}
                            device={device} customer={customer} />;
 }
 
-function TrajectoryCanvas({ device, customer }) {
+function TrajectoryCanvas({ device, customer, sandbox }) {
+  const navigate = useNavigate();
   const [params, upd] = useUrlState();
   const [now, setNow] = useState(Date.now);
   const [autoRefresh, setAutoRefresh] = useState(true);
@@ -419,14 +423,46 @@ function TrajectoryCanvas({ device, customer }) {
     zin: () => setColW((w) => Math.min(48, w * 1.25)), zout: () => setColW((w) => Math.max(1.5, w * 0.8)),
   })[k]();
   const step = (d) => { if (!shown.length) return; const i = (hitIdx + d + shown.length) % shown.length; setHitIdx(i); select(shown[i], true); };
-  const copy = (v) => { navigator.clipboard?.writeText(v || "").catch(() => {}); say("Copied to clipboard"); };
+  const copy = async (v) => {
+    try { await navigator.clipboard.writeText(v); say("Copied to clipboard"); }
+    catch { say("Clipboard unavailable. Select the value and copy it manually."); }
+  };
+  const openMenu = (e, it, file) => {
+    e.stopPropagation();
+    setHover(null);
+    const rect = e.currentTarget.getBoundingClientRect();
+    setMenu({ x: e.clientX || rect.left, y: e.clientY || rect.bottom, it, file });
+  };
+  const origin = menu?.it?.ev;
+  const canAnalyze = !!(origin && origin.event_iid && sandbox && customer.state === CUSTOMER_READY &&
+    sandbox.tenant === customer.tenant && !perf && !scenario && !loading && !readError &&
+    model.items.includes(menu.it) && /REAL PRODUCTION EVIDENCE/i.test(data?.e3_preview?.data_label || "") &&
+    [data.tenant, data.tenant_id, data.computer?.tenant_id, origin.tenant, origin.tenant_id]
+      .every(id => id == null || id === sandbox.tenant));
   const onAction = (a, v) => {
     const it = menu?.it;
     setMenu(null);
     if (a === "copy-hash" || a === "copy-path") copy(v);
     else if (a === "search") { upd({ q: v }); setHitIdx(-1); }
     else if (a === "isolate") upd({ iso: v.ev.event_iid });
-    else if (a === "nyb") say(`${v} is not yet built`);
+    else if (a === "file-analysis") {
+      if (!canAnalyze || !sha256(v) || v !== (menu.file ? sha256(menu.file.digest) : eventDigest(it))) {
+        say("Reopen this file from the current customer's trajectory.");
+        return;
+      }
+      const path = menu.file ? menu.file.filename : it.target?.path;
+      const handoff = stagePivot(sandbox, v, {
+        role: menu.file?.role || (it.targetIid ? "Executed image" : "File"),
+        filename: String(path || "").split(/[\\/]/).pop().slice(-180),
+        device: data.computer?.hostname || device,
+        observed: Number.isFinite(origin.timestamp_instant_ms) ? iso(origin.timestamp_instant_ms) : null,
+        eventId: origin.event_iid,
+      });
+      if (!handoff) { say("The analyst session changed. Reopen the trajectory."); return; }
+      // Keep the exact event on the previous history entry when returning from a report.
+      if (wanted !== origin.event_iid) upd({ event: origin.event_iid }, true);
+      navigate("/edr/crucible/analysis", handoff);
+    }
     // The file investigation is its own surface: open it in a new tab so this
     // device canvas, and whatever the analyst was reading on it, stays put.
     else if (a === "file-trajectory") {
@@ -550,7 +586,7 @@ function TrajectoryCanvas({ device, customer }) {
             <div style={{ position: "relative", minWidth: 0 }}>
               <Grid model={vmodel} items={shown} sel={sel} onSelect={(it) => select(it)} hover={hover} setHover={setHover} colW={colW} setColW={setColW} onOlder={requestOlder}
                 returnTo={returnTo} expanded={expanded} toggle={(k) => setExpanded((s) => { const n = new Set(s); n.has(k) ? n.delete(k) : n.add(k); return n; })}
-                hits={hits} height={gridH} onContext={(e, it) => { setHover(null); setMenu({ x: e.clientX, y: e.clientY, it }); }}
+                hits={hits} height={gridH} onContext={openMenu}
                 onRowClick={(r) => { if (r.type === "Network") { setNetSum(true); setDetails(false); } }} />
               {q && !shown.length && !loading && <div data-testid="v3-search-empty" style={{ position: "absolute", inset: `${78}px 0 0 0`, display: "flex", flexDirection: "column",
                 alignItems: "center", justifyContent: "center", gap: 10, background: C.panel, color: C.label, fontSize: 14, zIndex: 7 }}>
@@ -617,9 +653,9 @@ function TrajectoryCanvas({ device, customer }) {
               onMouseEnter={(e) => { e.currentTarget.style.opacity = 1; }} onMouseLeave={(e) => { e.currentTarget.style.opacity = 0.6; }} />
             <div data-testid="v3-activity-panel" style={{ background: C.panel, minWidth: 0, overflow: "hidden" }}>
               <div style={{ height: 44, display: "flex", alignItems: "center", padding: "0 16px", fontWeight: 600, fontSize: 18, borderBottom: `1px solid ${C.line}` }}>{netSum ? "Network" : details && sel ? "Activity Details" : "Activity"}</div>
-              <ActivityList items={shown} sel={sel} onSelect={(it) => select(it, true)} hidden={(details && !!sel) || netSum} height={gridH - 44} onOlder={requestOlder} onCtx={(e, it) => setMenu({ x: e.clientX, y: e.clientY, it })} />
+              <ActivityList items={shown} sel={sel} onSelect={(it) => select(it, true)} hidden={(details && !!sel) || netSum} height={gridH - 44} onOlder={requestOlder} onCtx={openMenu} />
               {netSum && <NetworkSummary model={model} height={gridH - 44} onBack={() => setNetSum(false)} onFilter={(v) => { upd({ q: v }); setNetSum(false); }} />}
-              {!netSum && details && sel && <ActivityDetails it={sel} height={gridH - 44} onBack={() => { setDetails(false); setDeep(null); upd({ event: null }); }} onCopy={copy} onCtx={(e) => setMenu({ x: e.clientX, y: e.clientY, it: sel })}
+              {!netSum && details && sel && <ActivityDetails it={sel} height={gridH - 44} onBack={() => { setDetails(false); setDeep(null); upd({ event: null }); }} onCopy={copy} onCtx={(e, file) => openMenu(e, sel, file)}
                 model={model} computer={data?.computer} device={device} approvals={approvals[sel.ev.event_iid]} onSearch={(v) => upd({ q: v })} onJump={(x) => select(x, true)} range={view} />}
             </div>
           </div></div>
@@ -645,7 +681,7 @@ function TrajectoryCanvas({ device, customer }) {
         {hover.it ? <><b>{hover.it.kind.label}</b> · {hover.it.target?.label}<br /><span style={{ color: C.muted }}>{hover.it.actor ? `by ${hover.it.actor.label}` : "actor not observed"} · {iso(hover.it.ev.timestamp_instant_ms).slice(0, 19).replace("T", " ")} UTC</span>
           {hover.it.ev.e3_detection && <div style={{ color: C.red }}>{hover.it.ev.e3_detection.name}</div>}</> : hover.text}
       </div>}
-      {menu && <ContextMenu menu={menu} onAction={onAction} />}
+      {menu && <ContextMenu menu={menu} onAction={onAction} canAnalyze={canAnalyze} />}
       {approval && <ApprovalDialog req={approval} onCancel={() => setApproval(null)} onConfirm={confirmApproval} />}
       {dbg && <Debug data={data} timing={timing.current} deep={deep} />}
     </div>

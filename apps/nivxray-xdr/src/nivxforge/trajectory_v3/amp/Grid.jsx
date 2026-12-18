@@ -26,7 +26,7 @@ function Label({ l, y, sel, hover, hits, expanded, toggle, onRowCtx, onRowClick 
   const hit = hits?.has(r.key);
   return (
     <div data-testid={l.inst ? `v3-subrow-${l.inst.pid || "x"}` : `v3-row-${r.key}`} data-row-type={r.type} title={r.path || r.label}
-      onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); onRowCtx(e, r); }} onClick={() => onRowClick(r)}
+      onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); onRowCtx(e, r, l.inst?.iid); }} onClick={() => onRowClick(r)}
       style={{ position: "absolute", top: y, left: 0, right: 0, height: ROW_H, display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 4,
         padding: "0 12px", boxSizing: "border-box", fontSize: l.inst ? 12 : 14, whiteSpace: "nowrap", color: r.detection ? "#ff8a84" : C.label,
         fontWeight: on && !l.inst ? 700 : 400, background: hov ? "rgba(110,160,255,.14)" : on ? C.sel : "transparent", transition: "background-color .12s" }}>
@@ -173,7 +173,13 @@ export default function Grid({ model, items, sel, onSelect, onContext, hover, se
         <div style={{ display: "flex" }}>
           <div style={{ position: "sticky", left: 0, zIndex: 4, width: LABEL_W, height: H, flex: "none", background: C.panel, borderRight: `1px solid ${C.line}` }}>
             {vlines.map((l, i) => <Label key={l.key} l={l} y={(r0 + i) * ROW_H} sel={sel} hover={hover} hits={hits} expanded={expanded} toggle={toggle} onRowClick={onRowClick}
-              onRowCtx={(e, r) => { const it = [...items].reverse().find((x) => x.target?.key === r.key || x.actor?.key === r.key); if (it) onContext(e, it); }} />)}
+              onRowCtx={(e, r, iid) => {
+                const visible = [...items].reverse().filter(x => !iid || x.targetIid === iid || x.actorIid === iid);
+                const target = visible.find(x => x.target?.key === r.key && x.target !== x.actor && (!iid || x.targetIid === iid));
+                if (target) { onContext(e, target); return; }
+                const actor = visible.find(x => x.actor?.key === r.key && (!iid || x.actorIid === iid));
+                if (actor) onContext(e, actor, { digest: actor.actorDigest, filename: actor.actorImage, role: "Process image" });
+              }} />)}
           </div>
           <svg data-testid="v3-grid-body" width={W} height={H} style={{ display: "block", flex: "none" }} onContextMenu={(e) => {
             e.preventDefault();
@@ -205,7 +211,9 @@ export default function Grid({ model, items, sel, onSelect, onContext, hover, se
                 <line x1={x1} x2={x2} y1={y} y2={y} stroke="transparent" strokeWidth={10} data-mk="1"
                   onMouseEnter={(e) => setHover({ t: l.row.key, x: e.clientX, y: e.clientY, text: `${l.row.label} · pid ${n.pid || "?"} · process instance ${n.iid}` })}
                   onMouseLeave={() => setHover(null)} onContextMenu={(e) => { e.preventDefault(); e.stopPropagation();
-                    const it = vis.find((x) => [x.actorIid, x.targetIid].includes(n.iid)); if (it) onContext(e, it); }} />
+                    const it = vis.find(x => x.targetIid === n.iid) || vis.find(x => x.actorIid === n.iid);
+                    if (it) onContext(e, it, it.targetIid === n.iid ? undefined :
+                      { digest: it.actorDigest, filename: it.actorImage, role: "Process image" }); }} />
               </g>);
             })}
             {leads.map(([a, b, key], i) => <line key={`l${i}`} x1={x(a) + 7} x2={x(b) - 7} y1={yOf.get(key)} y2={yOf.get(key)} stroke={C.muted} strokeDasharray="1.5 3" />)}

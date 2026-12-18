@@ -1,3 +1,4 @@
+import { eventDigest, targetDigest } from "./fileDigest.js";
 import { enforcementLabel } from "./labels.js";
 import { accountOf } from "./model.js";
 // Activity Details artifact sections (AMP-class). Pure: (item, ctx) -> sections. Evidence-only; absent fields carry a reason.
@@ -38,7 +39,7 @@ function Sec(id, title) {
 
 const raw = (it) => it?.ev?.e3_doc?.raw || {};
 const art = (it, k) => (it?.ev?.e3_doc?.artefacts?.[k] || [])[0] || {};
-export const imageSha = (it) => raw(it).process_image_hashes?.sha256 || null;
+export const imageSha = (it) => it?.ev?.event_type === "process_create" ? targetDigest(it.ev) : null;
 
 export function procOf(model, iid) {
   return iid ? model.items.find((x) => x.ev.event_type === "process_create" && x.targetIid === iid) || null : null;
@@ -54,10 +55,11 @@ export function buildSections(it, ctx) {
   const isExec = e.event_type === "process_create";
   const procIid = isExec ? it.targetIid : it.actorIid, procItem = isExec ? it : procOf(model, procIid);
   if (["exec", "create", "modify", "delete", "move"].includes(g)) {
-    const f = art(it, "file"), sha = isExec ? imageSha(it) : (f.sha256 || e.file_sha256);
+    const sha = eventDigest(it);
+    const f = e.e3_doc?.artefacts?.file?.find?.(item => item?.path && item.path === it.target?.path) || {};
     const s = Sec("file", "File");
     s.add("File name", it.target?.label, { reason: R.SRC, search: true });
-    s.add("SHA-256", sha, { reason: isExec ? R.SRC : R.FHASH, hash: true, search: true });
+    s.add("SHA-256", sha, { reason: isExec ? R.SRC : R.FHASH, hash: true, role: isExec ? "Executed image" : "File", filename: it.target?.path });
     s.add("SHA-1", f.hashes?.sha1, { reason: R.HASHALG }).add("MD5", f.hashes?.md5, { reason: R.HASHALG });
     s.add("File size", f.size, { reason: R.SIZE });
     s.add("File type", ctx.typeDesc(it.target), {});
@@ -100,14 +102,14 @@ export function buildSections(it, ctx) {
   p.add("User", (procItem || it).ev.user, { reason: R.SRC }).add("Integrity level", pr.integrity_level, { reason: procItem ? R.SRC : R.WIN });
   p.add("Session", null, { reason: R.PRJ }).add("Command line", (procItem || it).ev.command_line, { reason: procItem ? R.SRC : R.WIN, wrap: true });
   p.add("Current directory", pr.current_directory, { reason: procItem ? R.SRC : R.WIN }).add("Image path", isExec ? e.image : it.actorImage, { reason: R.SRC, wrap: true });
-  p.add("Image SHA-256", procItem && imageSha(procItem), { reason: procItem ? R.SRC : R.WIN, hash: true, search: true });
+  p.add("Image SHA-256", isExec ? imageSha(it) : it.actorDigest, { reason: procItem ? R.SRC : R.WIN, hash: true, role: "Process image", filename: procItem?.ev.image });
   p.add("Image disposition", procItem?.ev.e3_disposition?.state || "Unknown", {});
   out.push(p);
   if (isExec) {
     const par = procOf(model, it.actorIid), pp = Sec("parent", "Parent process");
     pp.add("Name", it.actor?.label, { reason: R.SRC, jump: par }).add("PID", e.ppid, { reason: R.SRC }).add("Instance", it.actorIid, { reason: R.SRC, copy: true });
     pp.add("Image path", raw(it).parent_image_path || e.parent_image, { reason: R.SRC, wrap: true });
-    pp.add("SHA-256", par && imageSha(par), { reason: R.WIN, hash: true, search: true }).add("Disposition", par?.ev.e3_disposition?.state || "Unknown", {});
+    pp.add("SHA-256", it.actorDigest, { reason: R.WIN, hash: true, role: "Parent image", filename: par?.ev.image }).add("Disposition", par?.ev.e3_disposition?.state || "Unknown", {});
     pp.add("Causal state", it.causal === "PROVEN" ? "Proven" : it.causal === "CORRELATED" ? "Correlated" : "Parent not observed", {});
     out.push(pp);
   }

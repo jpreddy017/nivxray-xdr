@@ -1,5 +1,6 @@
 // The production "MITRE | ATT&CK" box (old AmpEventDetails precedent: red header bar, Tactics / Techniques, ◇ empty states),
 // plus the old console's Observables and Observed Activity blocks, rendered from E1's own attribution (ev.e3_attack).
+import { FileHash } from "./FileHash";
 import React, { useState } from "react";
 import { ATTACK_ATTRIBUTION, ATTACK_CATALOGUE_VERSION, SEMANTICS, sevTone, TACTIC_ID, TACTIC_LABEL } from "./attack";
 import { C } from "./theme";
@@ -58,14 +59,15 @@ export function MitreBox({ it, onHeat }) {
   );
 }
 
-export function ObservedBlocks({ it }) {
-  const e = it.ev, files = e.file_artefacts || [];
+export function ObservedBlocks({ it, onCtx }) {
+  const e = it.ev;
+  const files = (Array.isArray(e.file_artefacts) ? e.file_artefacts : []).filter(f => f && typeof f === "object");
   const act = e.command_line || e.file || e.network || e.process;
   return (
     <div style={{ margin: "0 0 10px", fontSize: 12.5 }}>
       <div data-testid="dt-observables"><b>Observables</b>
         {!files.length ? none("dt-observables-none", "no file artefact was reported with this observation.")
-          : files.map((f, i) => <div key={i} style={{ overflowWrap: "anywhere" }}>{f.path || "path not reported"} <span style={{ color: C.muted }}>{f.sha256 ? `SHA-256 ${f.sha256}` : "SHA-256 not reported"}</span></div>)}
+          : files.map((f, i) => <div key={i} style={{ overflowWrap: "anywhere" }}>{f.path || "path not reported"} <span style={{ color: C.muted }}>{f.sha256 ? <>SHA-256 <FileHash digest={f.sha256} filename={f.path} role="Observed file" onCtx={onCtx} testId="dt-observed-hash" /></> : "SHA-256 not reported"}</span></div>)}
       </div>
       <div data-testid="dt-observed-activity" style={{ marginTop: 8 }}><b>Observed Activity</b>
         <div style={{ display: "grid", gridTemplateColumns: "118px minmax(0,1fr)", gap: 6 }}>

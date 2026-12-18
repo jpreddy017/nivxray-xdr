@@ -1,9 +1,9 @@
 import React from "react";
-import { Link, Navigate, useLocation, useParams } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
 import { RefreshCw, ShieldCheck } from "lucide-react";
 import SandboxEvidence from '@/components/SandboxEvidence';
 import NivXForgeConsole from "@/nivxforge/NivXForgeConsole";
-import { clearPivot, initialDigest, sandboxEnabled, useSandboxScope } from "../components/SandboxPivot";
+import { clearPivot, initialPivot, sandboxEnabled, useSandboxScope } from "../components/SandboxPivot";
 import HashLookup from "./HashLookup";
 import CrucibleStatus from "./CrucibleStatus";
 import "./EdrCruciblePage.css";
@@ -20,7 +20,11 @@ const sections = [
 function Review({ scope, section }) {
   const [view, title, hint] = section;
   const { state } = useLocation();
-  const [sha256, setHash] = React.useState(() => initialDigest(state?.sandboxPivot, scope));
+  const navigate = useNavigate();
+  const [pivot] = React.useState(() => initialPivot(state?.sandboxPivot, scope));
+  const [sha256, setHash] = React.useState(pivot?.sha256 || "");
+  const source = pivot?.source;
+  const selectedSource = sha256 === pivot?.sha256 && source;
   const [revision, refresh] = React.useReducer(n => n + 1, 0);
   React.useLayoutEffect(() => { clearPivot(); }, []);
   return <section className="nv-sandbox" aria-labelledby="nv-sandbox-title">
@@ -31,9 +35,21 @@ function Review({ scope, section }) {
       <span><ShieldCheck size={16} aria-hidden="true" />Audit only</span>
     </header>
     <nav aria-label="Crucible Sandbox views">
-      {sections.map(([id, label]) => <Link key={id} to={"/edr/crucible/" + id}
+      {sections.map(([id, label]) => <Link key={id} to={"/edr/crucible/" + id} replace={!!source}
         aria-current={id === view ? "page" : undefined}>{label}</Link>)}
     </nav>
+    {source && <section className="nv-sandbox__source" aria-label="Device Trajectory context">
+      <button type="button" className="btn" onClick={() => navigate(-1)}>← Back to Device Trajectory</button>
+      {selectedSource && <div>
+        <strong>{source.role}{source.filename ? " · " + source.filename : ""}</strong>
+        <dl>
+          <div><dt>Computer</dt><dd dir="auto">{source.device}</dd></div>
+          {source.observed && <div><dt>Observed</dt><dd>{source.observed}</dd></div>}
+          {source.eventId && <div><dt>Event</dt><dd><code>{source.eventId}</code></dd></div>}
+        </dl>
+        <p>Checking this SHA-256 only. No file was uploaded and no endpoint action was sent.</p>
+      </div>}
+    </section>}
     <div className="nv-sandbox__intro">
       <div><h2>{title}</h2><p>{hint}</p>
         <HashLookup customer={scope.tenant} initialHash={sha256} onDigest={setHash}

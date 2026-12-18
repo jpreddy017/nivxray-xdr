@@ -2,8 +2,10 @@ import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import api from "@/lib/api";
 import { ATTACK_CATALOGUE_VERSION, heatmapHref, TACTIC_LABEL } from "./attack";
-import { buildSections, imageSha, networkSummary } from "./fields";
-import { short, TYPE_DESC } from "./model";
+import { buildSections, networkSummary } from "./fields";
+import { TYPE_DESC } from "./model";
+import { eventDigest } from "./fileDigest";
+import { FileHash } from "./FileHash";
 import { C } from "./theme";
 import { wrapText } from "./Activity";
 import { MitreBox, ObservedBlocks } from "./MitreBox";
@@ -12,7 +14,7 @@ const Btn = ({ onClick, children, title, testid }) => (
   <button type="button" data-testid={testid} title={title} onClick={onClick} style={{ background: "none", border: 0, color: C.accent, cursor: "pointer", padding: "0 3px", fontSize: 12 }}>{children}</button>
 );
 
-function Row({ r, onCopy, onSearch, onJump, onHeat }) {
+function Row({ r, onCtx, onCopy, onSearch, onJump, onHeat }) {
   const [more, setMore] = useState(false);
   const [card, setCard] = useState(false);
   const v = r.truncate && !more && r.v.length > r.truncate ? `${r.v.slice(0, r.truncate)}…` : r.v;
@@ -27,7 +29,7 @@ function Row({ r, onCopy, onSearch, onJump, onHeat }) {
             <b>{r.v}</b><br />{r.hover}<br /><span style={{ color: C.muted }}>Mapped by rule metadata. A MITRE mapping is not a verdict.</span></span>}
           <br /><span style={{ color: C.muted, fontSize: 11 }}>{wrapText(r.link.replace("https://", ""))}</span>
           {r.heat && <><br /><Btn testid="dt-open-heatmap" title="Open in ATT&CK HeatMap" onClick={() => onHeat(r.heat)}>Open in ATT&amp;CK HeatMap ↗</Btn></>}</span>
-          : r.hash ? <span title={r.v} style={{ fontFamily: "ui-monospace, Menlo, monospace" }}>{short(r.v)}<br /><span style={{ color: C.muted, fontSize: 11 }}>{wrapText(r.v)}</span></span>
+          : r.hash ? <FileHash digest={r.v} role={r.role} filename={r.filename} onCtx={onCtx} testId="dt-field-hash" />
             : r.search ? <span role="button" tabIndex={0} onClick={() => onSearch(r.v)} style={{ borderBottom: `1px dotted ${C.muted}`, cursor: "pointer" }}>{wrapText(v)}</span> : wrapText(v)}
         {r.truncate && r.v.length > r.truncate && <Btn onClick={() => setMore(!more)} testid="dt-field-expand">{more ? "less" : "more"}</Btn>}
       </span>
@@ -39,11 +41,11 @@ function Row({ r, onCopy, onSearch, onJump, onHeat }) {
   );
 }
 
-export function Artifacts({ it, model, computer, device, approvals, onCopy, onSearch, onJump, range }) {
+export function Artifacts({ it, onCtx, model, computer, device, approvals, onCopy, onSearch, onJump, range }) {
   const [facts, setFacts] = useState(null);
   const navigate = useNavigate();
   const onHeat = (technique) => navigate(heatmapHref({ technique, device, t0: range?.t0, t1: range?.t1 }));
-  const isExec = it.ev.event_type === "process_create", sha = isExec ? imageSha(it) : it.ev.file_sha256, path = it.target?.path;
+  const sha = eventDigest(it), path = it.target?.path;
   useEffect(() => {
     let live = true;
     setFacts(null);
@@ -58,11 +60,11 @@ export function Artifacts({ it, model, computer, device, approvals, onCopy, onSe
   return (
     <div data-testid="dt-artifacts" style={{ marginTop: 10 }}>
       <MitreBox it={it} onHeat={onHeat} />
-      <ObservedBlocks it={it} />
+      <ObservedBlocks it={it} onCtx={onCtx} />
       {secs.filter((s) => s.rows.length && s.id !== "mitre").map((s) => (
         <details key={s.id} open={s.open} data-testid={`dt-sec-${s.id}`} style={{ marginBottom: 6 }}>
           <summary style={{ cursor: "pointer", fontWeight: 600, fontSize: 13.5, padding: "4px 0", color: C.text }}>{s.title}</summary>
-          {s.rows.map((r, i) => <Row key={i} r={r} onCopy={onCopy} onSearch={onSearch} onJump={onJump} onHeat={onHeat} />)}
+          {s.rows.map((r, i) => <Row key={i} r={r} onCtx={onCtx} onCopy={onCopy} onSearch={onSearch} onJump={onJump} onHeat={onHeat} />)}
         </details>))}
       <details data-testid="dt-not-collected" style={{ marginBottom: 6 }}>
         <summary style={{ cursor: "pointer", fontWeight: 600, fontSize: 13.5, padding: "4px 0", color: C.muted }}>Not collected for this event ({missing.length})</summary>
