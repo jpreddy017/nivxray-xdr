@@ -10,8 +10,8 @@
   overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
 }
-.nv-delivery[data-state="BLIND_NO_DELIVERY"] { --delivery-accent: var(--red, #da5862); }
-.nv-delivery[data-state="DELIVERING"] { --delivery-accent: var(--mint, #329e82); }
+.nv-delivery:is([data-state="SILENT"], [data-state="REVOKED"]) { --delivery-accent: var(--red, #da5862); }
+.nv-delivery[data-state="CONNECTED"] { --delivery-accent: var(--mint, #329e82); }
 .nv-delivery[data-state="CHECKING"] { --delivery-accent: currentColor; }
 .nv-delivery-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 13px; }
 .nv-delivery-state {

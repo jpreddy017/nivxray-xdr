@@ -51,7 +51,7 @@ function Count({ value, basis }) {
   );
 }
 
-function ContextPane({ row, onClose, tenant, win = 24 }) {
+function ContextPane({ row, onClose, tenant, readAt, win = 24 }) {
   const nav = useNavigate();
   return (
     <aside className="ctx-pane" data-testid="edr-computer-pane">
@@ -73,7 +73,8 @@ function ContextPane({ row, onClose, tenant, win = 24 }) {
         <div className="basis" data-testid="edr-pane-status-basis">
           {row.status_basis}
         </div>
-        <DeliveryReview tenant={tenant} endpoint={row.endpoint_id} />
+        <DeliveryReview tenant={tenant} endpoint={row.endpoint_id}
+                        reading={{ tenant_id: tenant, computer: row, readAt }} />
       </div>
 
       <div className="ctx-sec">
@@ -129,7 +130,7 @@ function ContextPane({ row, onClose, tenant, win = 24 }) {
           <span className="v"><Ago iso={row.telemetry?.last_telemetry_at} /></span>
           <span className="k">Last heartbeat</span>
           <span className="v"><Ago iso={row.telemetry?.last_heartbeat_at} /></span>
-          <span className="k">Events received</span>
+          <span className="k">{row.telemetry?.report_count_basis === "SUCCESSFUL_TELEMETRY_SUBMISSIONS" ? "Reports received" : "Events received"}</span>
           <span className="v">{row.telemetry?.event_count?.toLocaleString() ?? <NA label="NOT REPORTED" />}</span>
           <span className="k">Sensor queue</span>
           <span className="v">
@@ -215,7 +216,7 @@ export default function EdrComputersPage() {
     getComputers(win, { signal: ac.signal })
       .then((d) => { if (live) {
         if (d?.tenant_id != null && d.tenant_id !== customer.tenant) throw Error("Customer mismatch");
-        setData(d);
+        setData({ ...d, readAt: new Date().toISOString() });
       } })
       .catch((e) => {
         if (live && e?.name !== "CanceledError" && e?.code !== "ERR_CANCELED") {
@@ -275,7 +276,8 @@ export default function EdrComputersPage() {
       render: (r) => r.sensor_version
         ? <span className="mono">{r.sensor_version}</span>
         : <NA label="NOT REPORTED" /> },
-    { key: "events", label: "Events", cls: "num",
+    { key: "events", label: data?.computers?.length && data.computers.every(r =>
+        r.telemetry?.report_count_basis === "SUCCESSFUL_TELEMETRY_SUBMISSIONS") ? "Reports" : "Events", cls: "num",
       sortValue: (r) => r.telemetry?.event_count ?? -1,
       render: (r) => r.telemetry?.event_count?.toLocaleString() ?? <NA label="NOT REPORTED" /> },
     { key: "detections_24h", label: `Det · ${WINDOW_LABEL[win] || `${win}h`}`,
@@ -406,7 +408,7 @@ export default function EdrComputersPage() {
           ) : null}
         </div>
         {sel && customer.state === CUSTOMER_READY && data?.tenant_id === customer.tenant &&
-          rows.includes(sel) ? <ContextPane row={sel} tenant={customer.tenant} win={win}
+          rows.includes(sel) ? <ContextPane row={sel} tenant={customer.tenant} readAt={data.readAt} win={win}
                                            onClose={() => setSel(null)} /> : null}
       </div>
     </NivXForgeConsole>

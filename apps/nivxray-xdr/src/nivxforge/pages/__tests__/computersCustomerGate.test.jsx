@@ -20,7 +20,6 @@ vi.mock("@/nivxforge/NivXForgeConsole", () => ({
   useIncidentContext: () => ({}),
 }));
 vi.mock("@/nivxforge/onboardingApi", () => ({ getComputers: vi.fn() }));
-vi.mock("@/nivxforge/edrApi", () => ({ getTelemetryFreshness: vi.fn(async () => null) }));
 
 const OWN = "acme-corp";
 const FOREIGN = "contoso-corp";
@@ -65,7 +64,8 @@ describe("no tenant-scoped request is made before a customer is resolved", () =>
   it("keeps missing event and detection counts distinct from zero and scopes the delivery pane", async () => {
     const response = fleet("WS-ONE");
     response.tenant_id = OWN;
-    response.computers[0].telemetry = {};
+    response.computers[0].telemetry = { last_telemetry_at: "2026-10-16T10:10:00Z" };
+    response.computers[0].status = "SILENT";
     response.computers[0].detections_24h = null;
     getComputers.mockResolvedValue(response);
     bindServerTenant(OWN, { switchable: false });
@@ -74,8 +74,8 @@ describe("no tenant-scoped request is made before a customer is resolved", () =>
     expect(screen.getByTestId("edr-kpi-detections").textContent).toContain("N/A");
     expect(screen.getByTestId("edr-computers-table").textContent).toContain("NOT REPORTED");
     fireEvent.click(host);
-    expect(await screen.findByText("Unverified")).toBeTruthy();
-    fireEvent.click(screen.getByTestId("edr-status-SILENT"));
+    expect(await screen.findByText("Delivery stopped")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("edr-status-CONNECTED"));
     expect(screen.queryByTestId("sensor-delivery")).toBeNull();
   });
 

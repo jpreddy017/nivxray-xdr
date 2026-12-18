@@ -43,10 +43,9 @@ export async function getEndpointProcessTree(endpointId, hours = 24) {
  * P0-3 · is this product's own telemetry pipeline delivering, or are we
  * blind? Every state token and threshold comes from the backend.
  */
-export async function getTelemetryFreshness(endpoint = null, { signal, timeout } = {}) {
+export async function getTelemetryFreshness(endpoint = null) {
   const { data } = await api.get("/edr/telemetry/freshness",
-                                 { params: endpoint ? { endpoint } : {},
-                                   ...(signal ? { signal } : {}), ...(timeout ? { timeout } : {}) });
+                                 { params: endpoint ? { endpoint } : {} });
   return data;
 }
 

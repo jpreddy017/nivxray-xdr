@@ -19,10 +19,11 @@ export async function getComputers(detectionWindowHours = 24, { signal } = {}) {
   return data;
 }
 
-export async function getComputer(endpointId, detectionWindowHours = 24) {
+export async function getComputer(endpointId, detectionWindowHours = 24, { signal, timeout } = {}) {
   const { data } = await api.get(
     `/edr/onboarding/computers/${encodeURIComponent(endpointId)}`,
-    { params: { detection_window_hours: detectionWindowHours } });
+    { params: { detection_window_hours: detectionWindowHours },
+      ...(signal ? { signal } : {}), ...(timeout ? { timeout } : {}) });
   return data;
 }
 

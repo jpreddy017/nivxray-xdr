@@ -16,6 +16,8 @@ import NivXForgeConsole from "@/nivxforge/NivXForgeConsole";
 import DeviceTrajectoryEntry from "@/nivxforge/trajectory_amp/DeviceTrajectoryEntry";
 import { NotImplementedBody } from "@/nivxforge/pages/EdrNotImplementedPage";
 import { getComputer } from "@/nivxforge/onboardingApi";
+import { CUSTOMER_READY, useActingCustomer } from "@/lib/actingCustomer";
+import { DeviceReading } from "@/nivxforge/components/DeliveryReview";
 import { Ago, Skeleton, StateChip } from "@/nivxforge/components/OpsPrimitives";
 import DeviceOverview from "./DeviceOverview";
 import CommandIntelligence from "./CommandIntelligence";
@@ -53,23 +55,36 @@ const TABS = [
 
 export default function EdrDevicePage() {
   const { endpointId, tab } = useParams();
+  const customer = useActingCustomer();
+  const tenant = customer.state === CUSTOMER_READY ? customer.tenant : null;
+  return <DeviceWorkspace key={JSON.stringify([tenant, endpointId])}
+                          tenant={tenant} endpointId={endpointId} tab={tab} />;
+}
+
+function DeviceWorkspace({ tenant, endpointId, tab }) {
   const nav = useNavigate();
   const location = useLocation();
   const active = tab || "overview";
-  const [head, setHead] = useState(null);
+  const [reading, setReading] = useState(null);
+  const head = reading?.computer;
   const [headReady, setHeadReady] = useState(false);
 
   // The device identity is fetched BEFORE the lens mounts. Trajectory's
   // first projection request is heavy, and letting it race the header made
   // the workspace title fall back to the raw endpoint id.
   useEffect(() => {
-    let live = true;
-    setHead(null); setHeadReady(false);
-    getComputer(endpointId, 24)
-      .then((d) => { if (live) { setHead(d.computer); setHeadReady(true); } })
-      .catch(() => { if (live) setHeadReady(true); });
-    return () => { live = false; };
-  }, [endpointId]);
+    if (!tenant || !endpointId) return;
+    const ac = new AbortController();
+    getComputer(endpointId, 24, { signal: ac.signal })
+      .then(d => {
+        if (!ac.signal.aborted && d?.tenant_id === tenant && d.computer?.endpoint_id === endpointId) {
+          setReading({ tenant_id: tenant, computer: d.computer, readAt: new Date().toISOString() });
+        }
+      })
+      .catch(() => {})
+      .finally(() => { if (!ac.signal.aborted) setHeadReady(true); });
+    return () => ac.abort();
+  }, [tenant, endpointId]);
 
   const current = TABS.find((t) => t.key === active);
 
@@ -124,11 +139,14 @@ export default function EdrDevicePage() {
         })}
       </div>
 
-      {!headReady ? <Skeleton rows={7} testid="edr-device-head-loading" /> : null}
+      {!tenant ? <p role="status">Waiting for an authorized customer.</p>
+        : !headReady ? <Skeleton rows={7} testid="edr-device-head-loading" /> : null}
       {headReady && active === "overview"
         ? <DeviceOverview endpointId={endpointId} /> : null}
       {headReady && active === "trajectory"
-        ? <DeviceTrajectoryEntry key={endpointId} embedded device={endpointId} /> : null}
+        ? <DeviceReading.Provider value={reading}>
+            <DeviceTrajectoryEntry key={endpointId} embedded device={endpointId} />
+          </DeviceReading.Provider> : null}
       {headReady && active === "commands"
         ? <CommandIntelligence endpointId={endpointId} /> : null}
       {headReady && active === "files"
