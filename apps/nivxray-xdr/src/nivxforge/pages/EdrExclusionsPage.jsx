@@ -18,7 +18,7 @@ import { createExclusion, createExclusionSet, decideExclusion,
          listExclusions, revokeExclusion } from "@/nivxforge/managementApi";
 import { Ago, Kpi, NA, OpsTable, Refusal, Skeleton, StateChip }
   from "@/nivxforge/components/OpsPrimitives";
-import { apiErrorText } from "@/xdr/nx/apiError";
+import { apiErrorText } from "@/nivxforge/lib/apiError";
 import "@/nivxforge/nvf-ops.css";
 
 const TONE = {

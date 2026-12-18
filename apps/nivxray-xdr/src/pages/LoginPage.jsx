@@ -6,8 +6,9 @@
  * a user only needs to authenticate once.
  */
 import React, { useState } from "react";
-import { useSearchParams, useNavigate } from "react-router-dom";
+import { useSearchParams, useNavigate, Link } from "react-router-dom";
 import { useAuth } from "@/lib/auth";
+import { formatApiError } from "@/lib/errors";
 import { NivxrayLockup } from "@/components/brand/NivxrayBrand";
 import { WORKSPACE_URL } from "@/productOrigins";
 import { PRODUCT_SCOPE, brandFor } from "@/productScope";
@@ -48,7 +49,9 @@ export default function LoginPage({
         ? returnTo : home;
       navigate(dest, { replace: true });
     } catch (e) {
-      setErr(e?.response?.data?.detail || e?.message || "Login failed.");
+      // `detail` is a string on 401 but an object on 429 and an array on 422 —
+      // String(detail) on those renders "[object Object]".
+      setErr(formatApiError(e, "Login failed."));
     } finally { setBusy(false); }
   };
 
@@ -112,9 +115,19 @@ export default function LoginPage({
             style={{ marginTop: 12, color: "#ff9494", fontSize: 12 }}
             data-testid="xdr-login-error"
           >
-            {String(err)}
+            {err}
           </div>
         )}
+
+        <div style={{ marginTop: 14, fontSize: 12 }}>
+          <Link
+            to={isEdr ? "/edr/forgot-password" : "/forgot-password"}
+            data-testid="forgot-password-link"
+            style={{ color: "#9B7BF0", textDecoration: "none" }}
+          >
+            Forgot your password?
+          </Link>
+        </div>
 
         <button
           type="submit"

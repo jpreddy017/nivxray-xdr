@@ -27,6 +27,7 @@ export default function Header({ data, device, dets, onActions, onShare, onJump,
   const [pop, setPop] = useState(null);
   const c = data?.computer || {}, v = (x) => (x && typeof x === "object" ? x.state : x) || "not collected";
   const toggle = (k) => (e) => { e.stopPropagation(); setPop(pop === k ? null : k); };
+  const attn = dets.length > 0;
   const jump = (d) => { setPop(null); onJump(d); };
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 14, marginBottom: 18, flexWrap: "wrap" }} onClick={() => setPop(null)}>
@@ -47,6 +48,14 @@ export default function Header({ data, device, dets, onActions, onShare, onJump,
       </div>
       <button className="v3-btn v3-btn-blue" data-testid="v3-actions" onClick={(e) => { e.stopPropagation(); onActions(e); }}>Actions ▾</button>
       <span style={{ flex: 1 }} />
+      <div style={{ position: "relative" }}>
+        <button className="v3-btn" data-testid="v3-inbox-status" onClick={toggle("inbox")} style={{ border: 0, fontSize: 14 }}>
+          <span style={{ color: C.muted }}>Detections </span><b style={{ color: attn ? C.red : C.text }}>{attn ? "Require attention" : "No loaded detections"}</b> ▾</button>
+        {pop === "inbox" && <Pop testid="v3-inbox-pop" right>
+          <div style={{ color: C.muted, marginBottom: 6 }}>Mapped from NivXForge detections on this device (incident inbox is owned by XDR).</div>
+          <DetLinks dets={dets} onJump={jump} testid="v3-inbox-det" />
+        </Pop>}
+      </div>
       <div style={{ position: "relative" }}>
         <button className="v3-btn" data-testid="v3-share" aria-expanded={pop === "share"} onClick={toggle("share")}><Share2 size={16} /> Share</button>
         {pop === "share" && <Pop testid="v3-share-menu" right>

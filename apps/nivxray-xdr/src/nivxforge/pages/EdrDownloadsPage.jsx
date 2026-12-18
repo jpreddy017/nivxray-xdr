@@ -22,7 +22,7 @@ import { createDeployment, downloadReleaseArtifact, listConnectorReleases,
          listDeployments, listGroups } from "@/nivxforge/managementApi";
 import { Ago, CopyBlock, Kpi, NA, OpsTable, Refusal, Skeleton, StateChip }
   from "@/nivxforge/components/OpsPrimitives";
-import { apiErrorText } from "@/xdr/nx/apiError";
+import { apiErrorText } from "@/nivxforge/lib/apiError";
 import "@/nivxforge/nvf-ops.css";
 
 const kb = (n) => (n >= 1024 ? `${(n / 1024).toFixed(1)} KB` : `${n} B`);

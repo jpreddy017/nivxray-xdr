@@ -178,6 +178,39 @@ export async function getSessionContext() {
   return data?.data || null;
 }
 
+/**
+ * P1.8b · every sighting of ONE content digest inside the acting customer.
+ * The customer is resolved server-side from the session; the hash is only a
+ * key within it and can never widen the read.
+ */
+export async function fileSightings(sha256, limit = 300, pathContains = "",
+                                    rawId = "") {
+  const { data } = await api.get(
+    `/edr/files/${encodeURIComponent(sha256)}/sightings`,
+    // The path filter is applied by the SERVER across every authorized
+    // sighting. Filtering in the browser only narrows the slice the read
+    // returned, which hides matches older than the limit.
+    { params: { limit, ...(pathContains ? { path_contains: pathContains } : {}),
+                ...(rawId ? { raw_id: rawId } : {}) } });
+  return data;
+}
+
+// ── Live Query ──────────────────────────────────────────────────────────────
+// Each call collects fresh on the endpoint; a previous answer is never reused,
+// because the question is about now.
+export async function liveQuery(endpointId, processName) {
+  const { data } = await api.post("/edr/live-query/queries",
+                                  { endpoint_id: endpointId,
+                                    process_name: processName });
+  return data;
+}
+
+export async function listQueries(endpointId, limit = 50) {
+  const { data } = await api.get("/edr/live-query/queries", {
+    params: { limit, ...(endpointId ? { endpoint_id: endpointId } : {}) } });
+  return data;
+}
+
 export async function dashboardFleet() {
   const { data } = await api.get("/edr/dashboard/fleet");
   return data;
@@ -193,3 +226,8 @@ export async function dashboardBoard({ start, end, sha256, path_contains,
   return data;
 }
 
+export async function queryResult(queryId) {
+  const { data } = await api.get(
+    `/edr/live-query/queries/${encodeURIComponent(queryId)}`);
+  return data;
+}

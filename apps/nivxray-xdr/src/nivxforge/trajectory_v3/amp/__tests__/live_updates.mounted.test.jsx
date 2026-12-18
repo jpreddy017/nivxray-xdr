@@ -3,6 +3,7 @@ import React from "react";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { bindServerTenant, resetServerTenant } from "@/lib/tenant";
 import api from "@/lib/api";
 import TrajectoryPage from "../TrajectoryPage";
 
@@ -34,13 +35,14 @@ const tick = async (ms = 10000) => { await act(async () => { vi.advanceTimersByT
 const mount = async (query = "") => { render(<MemoryRouter initialEntries={["/" + query]}><TrajectoryPage device="ep_fixture" /></MemoryRouter>); await settle(); };
 
 beforeEach(() => {
+  bindServerTenant("acme-corp", { switchable: false });
   vi.useFakeTimers(); vi.setSystemTime(new Date("2026-11-01T10:00:00Z"));
   visibility = "visible";
   Object.defineProperty(document, "visibilityState", { configurable: true, get: () => visibility });
   vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
   api.get.mockReset();
 });
-afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); resetServerTenant(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 it("refreshes without clearing the displayed activity while the next read is pending", async () => {
   let finish;

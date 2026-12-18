@@ -17,7 +17,7 @@ import { assignPolicy, createGroup, createPolicy, createPolicyVersion,
   from "@/nivxforge/managementApi";
 import { Ago, Kpi, NA, OpsTable, Refusal, Skeleton, StateChip }
   from "@/nivxforge/components/OpsPrimitives";
-import { apiErrorText } from "@/xdr/nx/apiError";
+import { apiErrorText } from "@/nivxforge/lib/apiError";
 import "@/nivxforge/nvf-ops.css";
 
 const CONFIRMED = ["APPLIED", "VERIFIED"];

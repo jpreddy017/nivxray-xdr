@@ -21,7 +21,7 @@ import { ChevronDown, ChevronRight, Search } from "lucide-react";
 import { getEndpointCommands } from "@/nivxforge/onboardingApi";
 import { Ago, Kpi, NA, Refusal, Skeleton, StateChip }
   from "@/nivxforge/components/OpsPrimitives";
-import { apiErrorText } from "@/xdr/nx/apiError";
+import { apiErrorText } from "@/nivxforge/lib/apiError";
 
 const WINDOWS = [{ h: 24, l: "24h" }, { h: 168, l: "7d" }, { h: 720, l: "30d" }];
 

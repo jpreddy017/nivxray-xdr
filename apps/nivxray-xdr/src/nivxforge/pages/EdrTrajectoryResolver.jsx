@@ -32,7 +32,7 @@ import { Loader2, Radar } from "lucide-react";
 
 import NivXForgeConsole from "@/nivxforge/NivXForgeConsole";
 import { listEndpoints } from "@/nivxforge/edrApi";
-import { apiErrorText } from "@/xdr/nx/apiError";
+import { apiErrorText } from "@/nivxforge/lib/apiError";
 import { resolveTrajectoryTarget, trajectoryDestination } from "../trajectoryTarget.mjs";
 
 export default function EdrTrajectoryResolver() {

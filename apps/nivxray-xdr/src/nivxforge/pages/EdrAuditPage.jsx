@@ -16,7 +16,7 @@ import NivXForgeConsole from "@/nivxforge/NivXForgeConsole";
 import { getAudit, getAuditFacets } from "@/nivxforge/managementApi";
 import { Ago, Kpi, NA, OpsTable, Refusal, Skeleton, StateChip }
   from "@/nivxforge/components/OpsPrimitives";
-import { apiErrorText } from "@/xdr/nx/apiError";
+import { apiErrorText } from "@/nivxforge/lib/apiError";
 import "@/nivxforge/nvf-ops.css";
 
 const WINDOWS = [{ d: 1, l: "24h" }, { d: 7, l: "7d" },

@@ -18,7 +18,7 @@ import { createSavedView, deleteSavedView, getEvent, getEventFacets,
   from "@/nivxforge/managementApi";
 import { Ago, Kpi, NA, OpsTable, Refusal, Skeleton, StateChip }
   from "@/nivxforge/components/OpsPrimitives";
-import { apiErrorText } from "@/xdr/nx/apiError";
+import { apiErrorText } from "@/nivxforge/lib/apiError";
 import "@/nivxforge/nvf-ops.css";
 
 const WINDOWS = [{ h: 1, l: "1h" }, { h: 24, l: "24h" },

@@ -7,7 +7,7 @@
  * 2. a compromise is a SEPARATE EVENT on its OWN band, so it stays
  *    distinguishable from its contributing observations even when it
  *    shares their instant. No timestamp is altered to achieve that;
- * 3. the surface is DARK, because the live Cisco console is dark;
+ * 3. the graph tracks the console theme;
  * 4. `?from=&to=` focuses the viewport, never the evidence.
  */
 import { readFileSync } from "node:fs";
@@ -66,14 +66,17 @@ describe("B · the compromise is a separate event on its own band", () => {
   });
 });
 
-describe("C · the live Cisco console is dark", () => {
+describe("C · the graph follows the console theme", () => {
   it("defaults the trajectory palette to dark", () => {
     expect(MODEL).toContain("export const C = { ...DARK };");
   });
 
-  it("the page pins the dark surface", () => {
-    expect(PAGE).toContain('setTheme("dark")');
-    expect(PAGE).not.toContain('setTheme("light")');
+  it("reads the selected theme and follows console changes", () => {
+    expect(PAGE).toContain('localStorage.getItem("nx.theme") === "dark" ? "dark" : "light"');
+    expect(PAGE).toContain('window.addEventListener("nx-theme", changed)');
+    expect(PAGE).toContain('window.removeEventListener("nx-theme", changed)');
+    expect(PAGE).toContain('setTheme(theme)');
+    expect(PAGE).not.toMatch(/setTheme\("(dark|light)"\)/);
   });
 
   it("still offers the light palette for the classic AMP console", () => {

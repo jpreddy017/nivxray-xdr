@@ -48,18 +48,21 @@ fi
 
 # Cross-product origins (public config only — never a credential).
 #
-# Deliberately EMPTY unless NIVX_CROSS_PRODUCT_ORIGINS=1 is set on the
-# project. Baking in a hostname that does not resolve yet would ship dead
-# links, and the build guard treats the other product's host as forbidden
-# precisely so a half-finished split cannot leak across. Turn this on only
-# once BOTH hostnames are live and verified.
+# Production navigation can link the two verified consoles. Do not
+# enable other workspaces or give a preview a production pivot by default.
+if [[ "${VERCEL_ENV:-}" == "production" && -z "${NIVX_CROSS_PRODUCT_ORIGINS:-}" ]]; then
+  export NIVX_CROSS_PRODUCT_ORIGINS=1
+fi
 XDR_ORIGIN=""
 EDR_ORIGIN=""
 WORKSPACE_ORIGIN="${NIVX_WORKSPACE_ORIGIN:-}"
 if [[ "${NIVX_CROSS_PRODUCT_ORIGINS:-0}" == "1" ]]; then
   XDR_ORIGIN="${NIVX_XDR_ORIGIN:-https://xdr.nivxforge.com}"
   EDR_ORIGIN="${NIVX_EDR_ORIGIN:-https://edr.nivxforge.com}"
-  WORKSPACE_ORIGIN="${NIVX_WORKSPACE_ORIGIN:-https://workspace.nivxmachines.com}"
+  if [[ "$EDR_ORIGIN" != "https://edr.nivxforge.com" || "$XDR_ORIGIN" != "https://xdr.nivxforge.com" ]]; then
+    echo "Unrecognized product link target" >&2
+    exit 1
+  fi
 fi
 
 echo "── production build ─────────────────────────────"

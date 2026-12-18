@@ -26,7 +26,7 @@ import { downloadArtifact, getComputers, getSensorPackages, mintEnrollmentToken 
   from "@/nivxforge/onboardingApi";
 import { Ago, CopyBlock, NA, Refusal, Skeleton, StateChip }
   from "@/nivxforge/components/OpsPrimitives";
-import { apiErrorText } from "@/xdr/nx/apiError";
+import { apiErrorText } from "@/nivxforge/lib/apiError";
 import "@/nivxforge/nvf-ops.css";
 
 const BACKEND_ORIGIN = String(API_BASE || "").replace(/\/api\/?$/, "");

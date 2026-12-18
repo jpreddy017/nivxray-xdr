@@ -47,13 +47,7 @@ export const EdrHuntingPage = () => (
 export const EdrForensicsPage = () => (
   <ForensicsWorkspace />
 );
-export const EdrLiveQueryPage = () => (
-  <ReservedPage
-    tabKey="live-query"
-    heading="Live Query"
-    body="Targeted live query with approval workflow.  No one-click execution.  Arrives in a later slice."
-  />
-);
+export { default as EdrLiveQueryPage } from "./EdrLiveQueryPage";
 export const EdrResponsePage = () => (
   <ReservedPage
     tabKey="response"

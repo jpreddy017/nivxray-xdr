@@ -15,7 +15,7 @@ import { getComputer } from "@/nivxforge/onboardingApi";
 import { listEndpointDetections } from "@/nivxforge/edrApi";
 import { Ago, Kpi, NA, OpsTable, Refusal, Skeleton, StateChip }
   from "@/nivxforge/components/OpsPrimitives";
-import { apiErrorText } from "@/xdr/nx/apiError";
+import { apiErrorText } from "@/nivxforge/lib/apiError";
 
 export default function DeviceOverview({ endpointId }) {
   const nav = useNavigate();

@@ -7,8 +7,8 @@ export const APPROVALS = [["ADD_HASH_TO_BLOCKLIST", "Add hash to block list"], [
 const label = (a) => APPROVALS.find(([k]) => k === a)?.[1];
 
 // AMP device Actions: pivots open another page (›); mutating actions only ever record APPROVAL_REQUESTED.
-export const DEVICE_PIVOTS = [["events", "Events"], ["process-tree", "Process Tree"], ["campaign-story", "Campaign Story"], ["live-query", "Live Query"], ["view-changes", "View Changes"]];
-const DEVICE_MUTATING = (isolated) => ["FORENSIC_SNAPSHOT", isolated ? "STOP_ISOLATION" : "ISOLATE_DEVICE", "RUN_SCAN", "DIAGNOSE_SENSOR", "MOVE_TO_GROUP"];
+export const DEVICE_PIVOTS = [["events", "Events"], ["process-tree", "Process Tree"], ["campaign-story", "Campaign Story"], ["view-changes", "View Changes"]];
+const DEVICE_MUTATING = (isolated) => [isolated ? "STOP_ISOLATION" : "ISOLATE_DEVICE", "RUN_SCAN", "DIAGNOSE_SENSOR", "MOVE_TO_GROUP"];
 
 const DT = { "copy-hash": "dt-ctx-copy-hash", "isolate-lineage": "dt-ctx-isolate-lineage", QUARANTINE_FILE: "dt-ctx-quarantine" };
 const Item = ({ id, label: l, onClick, disabled, sub, note }) => (
@@ -25,6 +25,12 @@ function DeviceItems({ menu, onAction }) {
   const pending = menu.pending || {};
   return <>
     {DEVICE_PIVOTS.map(([k, l]) => <Item key={k} id={`dev-${k}`} label={l} sub onClick={() => onAction("pivot", l)} />)}
+    {/* Read-only collection: permission-gated, never approval-gated, so it
+        sits above the approval section rather than inside it. */}
+    <Item id="forensic-snapshot" label="Review forensic snapshot options" sub
+          onClick={() => onAction("forensic-snapshot", menu.device)} />
+    <Item id="live-query" label="Live Query" sub
+          onClick={() => onAction("live-query", menu.device)} />
     <Item id="copy-device" label="Copy device id" onClick={() => onAction("copy-path", menu.device)} />
     <Sect>APPROVAL REQUEST ONLY</Sect>
     {DEVICE_MUTATING(menu.isolated).map((a) => <Item key={a} id={a} label={`${label(a)}…`} note={pending[a] ? "Approval requested" : null} onClick={() => onAction("approve", a)} />)}
@@ -43,8 +49,16 @@ export function ContextMenu({ menu, onAction }) {
         <Item id="copy-path" label="Copy path" disabled={!it?.target?.path} onClick={() => onAction("copy-path", it.target.path)} />
         <Item id="search" label="Search trajectory" onClick={() => onAction("search", it?.target?.label)} />
         <Item id="isolate-lineage" label="Isolate lineage" onClick={() => onAction("isolate", it)} />
-        <Item id="file-trajectory" label="Open File Trajectory (not yet built)" sub onClick={() => onAction("nyb", "File Trajectory")} />
+        <Item id="file-trajectory"
+              label={hash ? "View File Trajectory" : "View File Trajectory (no hash on this event)"}
+              disabled={!hash} sub={!!hash}
+              onClick={() => onAction("file-trajectory", hash)} />
         <Item id="file-analysis" label="File Analysis (not yet built)" sub onClick={() => onAction("nyb", "File Analysis")} />
+        {/* AMP puts a camera on the event row. The wording has to be exact:
+            a snapshot reads the machine NOW, it cannot reconstruct the moment
+            this event was recorded. */}
+        <Item id="event-forensic-snapshot" label="Forensic snapshot of this computer (review capture options)" sub
+              onClick={() => onAction("forensic-snapshot", null)} />
         <Sect>APPROVAL REQUEST ONLY</Sect>
         {APPROVALS.slice(0, 4).map(([a, l]) => <Item key={a} id={a} label={`${a === "ISOLATE_DEVICE" ? "Isolate device" : l}…`} onClick={() => onAction("approve", a)} />)}
       </>}

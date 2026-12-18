@@ -8,12 +8,16 @@
  */
 import React, { lazy, Suspense } from "react";
 import { Routes, Route, Navigate, useLocation, useParams } from "react-router-dom";
-import { HOME_PATH } from "@/productScope";
+import { HOME_PATH, documentTitleFor } from "@/productScope";
 import ProductScopeGuard from "@/components/ProductScopeGuard";
 
 import { useAuth } from "@/lib/auth";
 import { useAccess } from "@/xdr/access/AccessProvider";
 import LoginPage from "@/pages/LoginPage";
+import ForgotPasswordPage from "@/pages/ForgotPasswordPage";
+import ResetPasswordPage from "@/pages/ResetPasswordPage";
+import AccountsPage from "@/pages/AccountsPage";
+import ForcedPasswordChange from "@/components/ForcedPasswordChange";
 
 const XdrDashboardPage        = lazy(() => import("@/xdr/pages/XdrDashboardPage"));
 // B2-NAV · `/xdr/control-center` is the canonical landing. The previous
@@ -95,7 +99,7 @@ const EdrFilesPage      = lazy(() => import("@/nivxforge/pages/EdrFilesPage"));
 const EdrNetworkPage    = lazy(() => import("@/nivxforge/pages/EdrReservedPages").then(m => ({ default: m.EdrNetworkPage })));
 const EdrHuntingPage    = lazy(() => import("@/nivxforge/pages/EdrReservedPages").then(m => ({ default: m.EdrHuntingPage })));
 const EdrForensicsPage  = lazy(() => import("@/nivxforge/pages/EdrReservedPages").then(m => ({ default: m.EdrForensicsPage })));
-const EdrLiveQueryPage  = lazy(() => import("@/nivxforge/pages/EdrReservedPages").then(m => ({ default: m.EdrLiveQueryPage })));
+const EdrLiveQueryPage  = lazy(() => import("@/nivxforge/pages/EdrLiveQueryPage"));
 // P0-2A · `/edr/response` is now a native EDR operational surface,
 // projecting the authoritative response lifecycle. It is no longer a
 // reserved stub.
@@ -215,6 +219,19 @@ function RouteFallback() {
 }
 
 export default function App() {
+  const { user, mustChangePassword, resolveSession } = useAuth();
+  const { pathname } = useLocation();
+  React.useEffect(() => { document.title = documentTitleFor(pathname); }, [pathname]);
+  // An administrator reset gates every authenticated route behind 428 until
+  // the password is replaced, so this blocks the whole app, not one page.
+  if (mustChangePassword) {
+    return (
+      <ForcedPasswordChange
+        email={user?.email || localStorage.getItem("nvx_email") || "your account"}
+        onChanged={() => resolveSession().catch(() => {})}
+      />
+    );
+  }
   return (
     <Suspense fallback={<RouteFallback />}>
       <ProductScopeGuard>
@@ -229,6 +246,18 @@ export default function App() {
         {/* Y1 · D-3 · second product entry point, same auth engine. */}
         <Route path="/edr/login"
                element={<LoginPage product="NIVXFORGE_EDR" />} />
+
+        {/* Password recovery by emailed single-use link. Unauthenticated by
+            necessity — the whole point is that the password is unknown. Both
+            product entry points share the same screens. */}
+        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+        <Route path="/edr/forgot-password" element={<ForgotPasswordPage />} />
+        <Route path="/reset-password" element={<ResetPasswordPage />} />
+        <Route path="/edr/reset-password" element={<ResetPasswordPage />} />
+
+        {/* Admin account visibility + password reset. */}
+        <Route path="/xdr/accounts" element={<Protected><AccountsPage /></Protected>} />
+        <Route path="/edr/accounts" element={<Protected><AccountsPage /></Protected>} />
 
         {/* Root of the standalone app.  `/xdr` collapses onto
             Incidents — Dashboard is no longer a separate destination

@@ -1,4 +1,5 @@
 import { enforcementLabel } from "./labels.js";
+import { accountOf } from "./model.js";
 // Activity Details artifact sections (AMP-class). Pure: (item, ctx) -> sections. Evidence-only; absent fields carry a reason.
 export const R = {
   FHASH: "not collected by sensor (S-3: Sysmon ID11 file events carry no hash)",
@@ -62,14 +63,8 @@ export function buildSections(it, ctx) {
     s.add("File type", ctx.typeDesc(it.target), {});
     s.add("Full path", it.target?.path, { reason: R.SRC, wrap: true });
     s.add("Signer / publisher", null, { reason: R.SIGN }).add("Signature status", null, { reason: R.SIGN });
-    const first = facts?.first_seen_in_customer ?? facts?.first_seen_on_device;
-    const complete = facts?.prevalence_complete === true;
-    s.add("First observed in customer evidence", typeof first === "string" ? first : null,
-      { reason: first?.reason || (facts ? R.SRC : undefined) });
-    const count = facts?.prevalence_devices;
-    s.add("Prevalence", Number.isInteger(count) && count >= 0
-      ? `${complete ? "" : "At least "}${count} device(s) in retained customer evidence${complete ? "" : " · coverage incomplete"}` : null,
-      { reason: facts ? "File prevalence is unavailable" : undefined });
+    s.add("First seen on this device", facts?.first_seen_on_device, { reason: facts ? R.SRC : undefined });
+    s.add("Prevalence", facts && `${facts.prevalence_devices} device(s) in retained evidence`, {});
     const creator = model.items.find((x) => ["create", "modify"].includes(x.kind.glyph) && x.target?.path && x.target.path === it.target?.path);
     s.add("Created / dropped by", creator?.actor ? `${creator.actor.label} · ${String(creator.actorIid || "").slice(-8)}` : null,
       { reason: R.WIN, jump: creator });
@@ -80,8 +75,25 @@ export function buildSections(it, ctx) {
     for (const h of dp?.history || []) ds.add(`Change ${h.at}`, `${h.from || "∅"} → ${h.to} · ${h.source}${h.note ? ` · ${h.note}` : ""}`, { wrap: true });
     out.push(ds);
   }
-  const p = Sec("process", "Process"), pr = raw(procItem || it);
-  p.add("Process name", isExec ? it.target?.label : it.actor?.label, { reason: R.SRC, search: true });
+  if (["auth", "auth_failed", "auth_off"].includes(g)) {
+    //: Authentication details come only from what the sensor and the server
+    //: actually reported for THIS observation. Absent fields carry a reason;
+    //: none of them are filled in from a neighbouring event.
+    const w = raw(it).winlog || {}, a = Sec("auth", "Authentication");
+    a.add("Account", accountOf(e), { reason: R.SRC, search: true });
+    a.add("Outcome", it.kind.label, {});
+    a.add("Logon type", w.logon_type ?? raw(it).logon_type, { reason: R.SRC });
+    a.add("Logon process", it.actor?.label || e.process, { reason: R.SRC, search: true });
+    a.add("Process image", e.image || it.actorImage, { reason: R.SRC, wrap: true });
+    a.add("PID", e.pid, { reason: R.SRC });
+    a.add("Source host / address", w.source_address ?? e.network, { reason: R.SRC });
+    a.add("Event time (UTC)", e.timestamp, {});
+    a.add("Identity lane", e.lane_id, { reason: R.SRC });
+    a.add("Observation", e.observation_id, { reason: R.SRC, copy: true });
+    out.push(a);
+  }
+
+  const p = Sec("process", "Process"), pr = raw(procItem || it);  p.add("Process name", isExec ? it.target?.label : it.actor?.label, { reason: R.SRC, search: true });
   p.add("PID", isExec ? e.pid : e.pid, { reason: R.SRC }).add("Process instance", procIid, { reason: R.SRC, copy: true });
   p.add("Start time", procItem ? (raw(procItem).process_start_time || procItem.ev.timestamp) : null, { reason: R.WIN });
   p.add("End time", null, { reason: R.END });
