@@ -73,7 +73,10 @@ export default function CruciblePivot({ mode, incident, digest }) {
   const location = useLocation();
   const tenant = scope?.tenant;
   const active = activeTenant();
-  const authorized = !loading && !!user?.email && user.email === scope?.email &&
+  const grantMatches = access.principal === user?.email &&
+    ((access.basis === "TENANT_SCOPED_RBAC_GRANT" && !access.crossTenant && access.tenant === tenant) ||
+     (access.basis === "CROSS_TENANT_ADMIN_ROLE" && access.crossTenant));
+  const authorized = !loading && !!user?.email && user.email === scope?.email && grantMatches &&
     access.can("intel.read") === true && typeof tenant === "string" &&
     /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(tenant) && !/^default$/i.test(tenant) &&
     (!active || active === tenant);
@@ -86,7 +89,13 @@ export default function CruciblePivot({ mode, incident, digest }) {
   return (
     <section style={panel} aria-label="Crucible file review" data-testid="xdr-crucible-pivot">
       <h2 style={{ margin: 0, fontSize: 15 }}>{mode === "search" ? "Report lookup" : "Crucible reports"}</h2>
-      {!authorized ? (
+      {loading || access.loading ? (
+        <p style={muted} role="status">Checking intelligence permissions…</p>
+      ) : !access.available ? (
+        <p style={muted} role="status">Intelligence permissions could not be verified. Reload this page to check your session.</p>
+      ) : access.can("intel.read") !== true ? (
+        <p style={muted} role="status">Your account lacks permission to read intelligence.</p>
+      ) : !authorized ? (
         <p style={muted} role="status">Review requires intelligence access and a single authorized customer. Check the scope selector.</p>
       ) : !bound ? (
         <p style={muted}>Review requires a verified incident in the current customer scope.</p>

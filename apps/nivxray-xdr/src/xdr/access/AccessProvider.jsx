@@ -23,8 +23,9 @@
  * "authorization unavailable", and the backend rejects regardless.
  */
 import React, { createContext, useCallback, useContext, useEffect,
-                useMemo, useState } from "react";
+                useMemo, useRef, useState } from "react";
 import api from "@/lib/api";
+import { useAuth } from "@/lib/auth";
 
 const Ctx = createContext(null);
 
@@ -34,40 +35,67 @@ const RESOLVED_BASES = new Set([
   "USER_NOT_PROVISIONED", "USER_DISABLED", "NO_TENANT_SCOPE",
 ]);
 
+const PENDING = { loading: true, available: false, error: null, data: null };
+const SIGNED_OUT = { loading: false, available: false, error: "unauthenticated", data: null };
+
 export function AccessProvider({ children }) {
-  const [state, setState] = useState({
-    loading: true, available: false, error: null, data: null,
-  });
+  const { user, loading, mustChangePassword } = useAuth();
+  // An in-app sign-in doesn't remount this provider. Bind the result to the
+  // exact /auth/me object so even a second login with the same email starts
+  // without the previous session's permissions, before effects run.
+  const account = !loading && !mustChangePassword && user?.email &&
+    !user.disabled && !user.must_change_password ? user : null;
+  const [result, setResult] = useState(null);
+  const pending = useRef(null);
+  const state = loading ? PENDING : !account ? SIGNED_OUT :
+    result?.account === account ? result : PENDING;
 
   const load = useCallback(async () => {
-    setState((s) => ({ ...s, loading: true }));
+    pending.current?.abort();
+    const token = localStorage.getItem("nvx_token");
+    if (!account || !token) {
+      setResult({ ...SIGNED_OUT, account });
+      return;
+    }
+    const request = new AbortController();
+    pending.current = request;
+    setResult(null);
+    const publish = (next) => {
+      if (request.signal.aborted) return;
+      setResult({ account, ...(localStorage.getItem("nvx_token") === token ? next : SIGNED_OUT) });
+    };
     try {
-      const { data } = await api.get("/xdr/rbac/me/effective");
+      const { data } = await api.get("/xdr/rbac/me/effective", { signal: request.signal });
       const d = data?.data || null;
-      setState({
-        loading: false,
-        available: !!d && RESOLVED_BASES.has(d.basis),
-        error: null,
-        data: d,
-      });
+      if (!d || !RESOLVED_BASES.has(d.basis) || !Array.isArray(d.permissions) ||
+          (d.principal != null && d.principal !== account.email)) {
+        publish({ ...SIGNED_OUT, error: "unavailable" });
+        return;
+      }
+      publish({ loading: false, available: true, error: null, data: d });
     } catch (e) {
-      setState({
+      publish({
         loading: false, available: false, data: null,
         error: e?.response?.data?.detail?.reason
             || e?.response?.status
             || e?.message || "unavailable",
       });
     }
-  }, []);
+  }, [account]);
 
   useEffect(() => {
-    if (!localStorage.getItem("nvx_token")) {
-      setState({ loading: false, available: false, error: "unauthenticated",
-                 data: null });
-      return;
-    }
+    const invalidate = (e) => {
+      if (e.key && !["nvx_token", "nvx_email"].includes(e.key)) return;
+      pending.current?.abort();
+      setResult({ ...SIGNED_OUT, account });
+    };
+    window.addEventListener("storage", invalidate);
     load();
-  }, [load]);
+    return () => {
+      pending.current?.abort();
+      window.removeEventListener("storage", invalidate);
+    };
+  }, [account, load]);
 
   const value = useMemo(() => {
     const perms = new Set(state.data?.permissions || []);
