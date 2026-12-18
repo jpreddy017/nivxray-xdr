@@ -1,11 +1,8 @@
 /**
  * XdrInvestigationsListPage · `/xdr/investigations` — Investigate landing.
  *
- * B2-INV. The landing lists the investigations the principal may see and
- * opens each one in the SINGLE analyst workspace
- * (`/xdr/incidents/:id?tab=story`). There is no second investigation
- * experience: the causal engine's panels are mounted underneath the
- * analyst tabs that own their question.
+ * Engine-native cases open the case workspace. Incident rows open the
+ * incident workspace with their original incident identifier.
  *
  * Data authority is unchanged — `/api/v2/cases` with the incident
  * registry as the fallback projection. A verdict the platform did not
@@ -18,7 +15,7 @@ import { RefreshCw, ArrowRight, Search } from "lucide-react";
 import XdrShell from "@/xdr/XdrShell";
 import api from "@/lib/api";
 import "@/xdr/nx/nx-cc.css";
-import { apiErrorText } from "@/xdr/nx/apiError";
+import { caseReadError, useCaseTenant, validationData } from "./caseRead";
 import { NxChip, NxDataTable, NxButton } from "@/xdr/nx";
 
 const BANDS = ["all", "critical", "malicious", "suspicious", "low",
@@ -45,7 +42,13 @@ function VerdictBadge({ band }) {
 }
 
 export default function XdrInvestigationsListPage() {
+  const tenant = useCaseTenant();
+  return <CaseList key={tenant} />;
+}
+
+function CaseList() {
   const navigate = useNavigate();
+  const pending = React.useRef(null);
   const [cases, setCases] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -53,56 +56,58 @@ export default function XdrInvestigationsListPage() {
   const [selectedBand, setSelectedBand] = useState("all");
 
   const loadCases = useCallback(async () => {
+    pending.current?.abort();
+    const controller = pending.current = new AbortController();
+    const { signal } = controller;
     setLoading(true);
     setError(null);
     try {
-      let casesList = [];
+      let casesList = [], caseError;
       try {
-        const resV2 = await api.get("/v2/cases");
-        const raw = resV2?.data?.cases || resV2?.data || [];
-        if (Array.isArray(raw)) casesList = raw;
-      } catch { /* fall through to the incident registry */ }
-
-      if (casesList.length === 0) {
-        try {
-          const resInc = await api.get("/incidents?limit=500");
-          const incs = resInc?.data?.incidents || resInc?.data || [];
-          if (Array.isArray(incs)) {
-            casesList = incs.map((inc) => {
-              // Honest coercion: verdict may be a string, an object with
-              // .label, or absent. Never "[object Object]", never invented.
-              let bandRaw = inc.verdict_stage2?.label ?? inc.verdict;
-              if (bandRaw && typeof bandRaw === "object") {
-                bandRaw = bandRaw.label ?? bandRaw.verdict ?? null;
-              }
-              return {
-                id: inc.id || inc.case_id,
-                case_id: inc.id || inc.case_id,
-                title: inc.name || inc.title || `Investigation ${inc.id}`,
-                verdict_band: (typeof bandRaw === "string" && bandRaw)
-                  ? bandRaw : null,
-                device_score: inc.device_score ?? null,
-                incident_score: inc.incident_score
-                  ?? inc.verdict?.risk_score ?? null,
-                event_count: inc.evidence_count ?? inc.event_count ?? null,
-                process_count: inc.process_count ?? null,
-                ikg_nodes: inc.ikg_nodes ?? null,
-                ikg_edges: inc.ikg_edges ?? null,
-                customer: inc.customer ?? null,
-                updated_at: inc.updated_at || inc.created_at || null,
-                source: "incidents",
-              };
-            });
-          }
-        } catch { /* both authorities silent — reported below */ }
+        const response = await api.get("/v2/cases", { signal });
+        const raw = response.data?.cases ?? response.data;
+        if (!Array.isArray(raw)) throw Error("Invalid case list");
+        casesList = raw.filter(c => c?.id || c?.case_id).map(c => ({ ...c, source: "cases" }));
+      } catch (err) {
+        if (signal.aborted || err?.response?.status === 401) throw err;
+        caseError = err;
       }
-      setCases(casesList);
+      if (signal.aborted) return;
+      if (casesList.length === 0) {
+        const result = await api.get("/incidents?limit=500", { signal });
+        const incidents = result.data?.incidents ?? result.data;
+        if (!Array.isArray(incidents)) throw Error("Invalid incident list");
+        casesList = incidents.filter(inc => inc?.id).map(inc => {
+          const verdict = inc.verdict_stage2?.label ?? inc.verdict;
+          const band = typeof verdict === "string" ? verdict : verdict?.label ?? verdict?.verdict;
+          return {
+            id: inc.id,
+            title: inc.name || inc.title || `Investigation ${inc.id}`,
+            verdict_band: typeof band === "string" ? band : null,
+            device_score: inc.device_score ?? null,
+            incident_score: inc.incident_score ?? inc.verdict?.risk_score ?? null,
+            event_count: inc.evidence_count ?? inc.event_count ?? null,
+            process_count: inc.process_count ?? null,
+            ikg_nodes: inc.ikg_nodes ?? null,
+            ikg_edges: inc.ikg_edges ?? null,
+            customer: inc.customer ?? null,
+            updated_at: inc.updated_at || inc.created_at || null,
+            source: "incidents",
+            synthetic: validationData(inc),
+          };
+        });
+        if (caseError && !casesList.length) throw caseError;
+      }
+      if (!signal.aborted) setCases(casesList);
     } catch (err) {
-      setError(apiErrorText(err, "Failed to load investigations."));
-    } finally { setLoading(false); }
+      if (!signal.aborted) {
+        setCases([]);
+        setError(caseReadError(err, "Investigation list"));
+      }
+    } finally { if (!signal.aborted) setLoading(false); }
   }, []);
 
-  useEffect(() => { loadCases(); }, [loadCases]);
+  useEffect(() => { loadCases(); return () => pending.current?.abort(); }, [loadCases]);
 
   const filtered = useMemo(() => cases.filter((c) => {
     const id = String(c.id || c.case_id || "").toLowerCase();
@@ -114,14 +119,11 @@ export default function XdrInvestigationsListPage() {
       && (selectedBand === "all" || band === selectedBand);
   }), [cases, filterQuery, selectedBand]);
 
-  //: 2026-06 · this sent the analyst to `/xdr/incidents/<caseId>`, but a
-  //: case id is not an incident id: for a case with no incident of the same
-  //: id the incident page correctly answers "not available to you" (it
-  //: refuses to disclose existence), so "Investigate" dead-ended on a
-  //: fail-closed page. It now opens the investigation workspace, which is
-  //: the surface that can actually render a case.
-  const open = (caseId) =>
-    navigate(`/xdr/investigations/${encodeURIComponent(caseId)}/_engine?tab=story`);
+  const open = row => {
+    const id = encodeURIComponent(row.id || row.case_id);
+    navigate(row.source === "incidents" ? `/xdr/incidents/${id}?tab=story`
+      : `/xdr/investigations/${id}/_engine?tab=story`);
+  };
 
   return (
     <XdrShell>
@@ -135,10 +137,7 @@ export default function XdrInvestigationsListPage() {
           </h1>
           <span style={{ fontSize: 11, color: "var(--nx-muted, var(--muted))",
                          maxWidth: 760, lineHeight: 1.6 }}>
-            Every investigation the platform holds, opened in one workspace:
-            attack story, timeline, evidence, entities, detections, ATT&amp;CK,
-            response and report. The causal engine sits underneath those
-            surfaces, not beside them.
+            Review cases and authorized incidents. Golden corpus cases are validation examples.
           </span>
           <div style={{ marginLeft: "auto", display: "flex", gap: 8 }}>
             <NxButton onClick={loadCases} disabled={loading}
@@ -216,7 +215,7 @@ export default function XdrInvestigationsListPage() {
               <NxDataTable rows={filtered.slice(0, 200)} pageSize={25}
                            searchable={false}
                            rowKey={(c) => c.id || c.case_id}
-                           onRowClick={(c) => open(c.id || c.case_id)}
+                           onRowClick={(c) => open(c)}
                            testid="xdr-investigate-table"
                            emptyTitle="No investigation in scope"
                            columns={[
@@ -226,6 +225,7 @@ export default function XdrInvestigationsListPage() {
                     <strong className="nx-mono"
                             data-testid={`investigation-row-${c.id || c.case_id}`}>
                       {c.id || c.case_id}
+                      {validationData(c) && <span className="nx-absent" style={{ display: "block" }}>Validation data</span>}
                     </strong>) },
                 { key: "title", header: "Title",
                   value: (c) => c.title || c.name || "",
@@ -258,7 +258,7 @@ export default function XdrInvestigationsListPage() {
                     <button className="nx-btn"
                             data-testid={`open-case-${c.id || c.case_id}`}
                             onClick={(e) => { e.stopPropagation();
-                                              open(c.id || c.case_id); }}>
+                                              open(c); }}>
                       Investigate <ArrowRight size={11} />
                     </button>) },
               ]} />

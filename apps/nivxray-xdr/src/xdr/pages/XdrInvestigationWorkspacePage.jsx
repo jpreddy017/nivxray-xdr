@@ -7,7 +7,7 @@
  *
  * Consumes:
  *   GET /api/v2/cases/:caseId/investigation?profile=:profile
- * with fallback to /api/incidents/:caseId.
+ * Evidence reads the case artifact store independently.
  */
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useParams, useSearchParams, useNavigate } from "react-router-dom";
@@ -21,6 +21,7 @@ import XdrShell from "@/xdr/XdrShell";
 import { NxDataTable, NxState, NxTabs, NxToken } from "@/xdr/nx";
 import api from "@/lib/api";
 import { activeTenant } from "@/lib/tenant";
+import { caseReadError, readCase, readArtifacts, readInvestigation, useCaseTenant, validationData } from "./caseRead";
 
 const BAND_COLORS = {
   critical:      { fg: "var(--nx-critical)", bg: "rgba(239, 68, 68, 0.15)",  border: "rgba(239, 68, 68, 0.35)" },
@@ -72,6 +73,15 @@ export default function XdrInvestigationWorkspacePage(
   { caseId: caseIdProp = null, capabilities = null, embedded = false } = {}) {
   const { caseId: caseIdParam } = useParams();
   const caseId = caseIdProp || caseIdParam;
+  const tenant = useCaseTenant();
+  const [params] = useSearchParams();
+  const key = JSON.stringify([tenant, caseId, params.get("profile"), embedded ? capabilities : params.get("tab")]);
+  const Wrapper = embedded ? React.Fragment : XdrShell;
+  return <Wrapper><CasePanels key={key} caseId={caseId} embedded={embedded} capabilities={capabilities}
+    tenant={tenant} fixture={validationData({ case_id: caseId })} /></Wrapper>;
+}
+
+function CasePanels({ caseId, embedded, capabilities, tenant, fixture }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
 
@@ -91,13 +101,9 @@ export default function XdrInvestigationWorkspacePage(
   const [negativeExplanations, setNegativeExplanations] = useState({});
 
   const [trajectoryData, setTrajectoryData] = useState(null);
-  const [trajectoryLoading, setTrajectoryLoading] = useState(false);
   const [processTreeData, setProcessTreeData] = useState(null);
-  const [processTreeLoading, setProcessTreeLoading] = useState(false);
   const [caseArtifacts, setCaseArtifacts] = useState([]);
-  const [artifactsLoading, setArtifactsLoading] = useState(false);
   const [securityStateData, setSecurityStateData] = useState(null);
-  const [securityStateLoading, setSecurityStateLoading] = useState(false);
 
   const setTab = useCallback((key) => {
     const next = new URLSearchParams(searchParams);
@@ -117,131 +123,81 @@ export default function XdrInvestigationWorkspacePage(
     setSearchParams(next, { replace: true });
   }, [searchParams, setSearchParams]);
 
-  const loadInvestigation = useCallback(async () => {
-    if (!caseId) return;
-    setLoading(true);
-    setError(null);
-    try {
-      let data = null;
-      try {
-        const res = await api.get(`/v2/cases/${encodeURIComponent(caseId)}/investigation?limit=500&profile=${profile}`);
-        data = res.data;
-      } catch {
-        // Fallback to incident endpoint if v2 case fails
-        try {
-          const resInc = await api.get(`/incidents/${encodeURIComponent(caseId)}`);
-          const inc = resInc.data;
-          data = {
-            case_id: inc.id || caseId,
-            header: {
-              verdict_band: inc.verdict_stage2?.label || inc.verdict || "benign",
-              device_score: inc.device_score ?? inc.verdict_stage2?.risk_score ?? 0,
-              incident_score: inc.incident_score ?? inc.verdict_stage2?.risk_score ?? 0,
-              confidence: inc.confidence ?? inc.verdict_stage2?.confidence ?? 0,
-              event_count: inc.evidence_count || (Array.isArray(inc.evidence) ? inc.evidence.length : 0),
-              process_count: inc.process_count || 0,
-              chain_count: inc.chain_count || 0,
-            },
-            ikg: {
-              stats: {
-                nodes: inc.ikg_nodes || (Array.isArray(inc.nodes) ? inc.nodes.length : 0),
-                edges: inc.ikg_edges || (Array.isArray(inc.edges) ? inc.edges.length : 0),
-              },
-              nodes: inc.nodes || [],
-              edges: inc.edges || [],
-            },
-            story: {
-              narrative: inc.attack_story?.narrative || inc.description || "No causal narrative available for this incident.",
-              steps: inc.attack_story?.steps || [],
-            },
-            explainability: {
-              positive: {
-                reasons: inc.explainability?.positive?.reasons || [],
-              },
-              negative_patterns: inc.explainability?.negative_patterns || [],
-            },
-            engine_version: inc.engine_version || { verdict: "3.1b" },
-            patient_zero: inc.patient_zero || inc.host || null,
-            root_process: inc.root_process || null,
-            target_identity: inc.target_identity || inc.user || null,
-            c2_endpoints: inc.c2_endpoints || null,
-            containment: inc.containment || inc.recommendations || null,
-            security_state: inc.security_state || null,
-            mitre_techniques: inc.mitre_techniques || inc.techniques || [],
-          };
-        } catch (inner) {
-          throw new Error("Investigation could not be loaded from either case engine or incident registry.");
-        }
-      }
-      setInv(data);
-    } catch (err) {
-      setError(err?.message || "Failed to load investigation workspace.");
-    } finally {
-      setLoading(false);
-    }
-
-    // Parallel dynamic sub-fetches for Tabs 2, 3, 6
-    setTrajectoryLoading(true);
-    api.get(`/v2/cases/${encodeURIComponent(caseId)}/trajectory/device?limit=500`)
-      .then((res) => {
-        setTrajectoryData(res.data);
-      })
-      .catch(() => {
-        // P0-2C · PIVOT DEFECT REMOVED. This fallback called
-        // `/edr/device-trajectory?device=<CASE ID>` — a case id is never
-        // an endpoint identifier, so the request could only ever return
-        // an empty canvas that read as "this case has no activity".
-        // There is no endpoint identity in scope here to substitute, and
-        // inventing one would be worse, so the tab now reports the
-        // absence instead of querying an unsupported identifier.
-        setTrajectoryData(null);
-      })
-      .finally(() => setTrajectoryLoading(false));
-
-    setProcessTreeLoading(true);
-    api.get(`/edr/process-tree?incident_id=${encodeURIComponent(caseId)}`)
-      .then((res) => {
-        setProcessTreeData(res.data);
-      })
-      .catch(() => setProcessTreeData(null))
-      .finally(() => setProcessTreeLoading(false));
-
-    setArtifactsLoading(true);
-    api.get(`/v2/cases/${encodeURIComponent(caseId)}/artifacts?limit=500`)
-      .then((res) => {
-        setCaseArtifacts(res.data?.artifacts || []);
-      })
-      .catch(() => setCaseArtifacts([]))
-      .finally(() => setArtifactsLoading(false));
-
-    // B7 Option A · this named the literal `default`, so the panel read a
-    // tenancy the operator had not selected. The tenant is now the operator's
-    // ACTIVE selection and there is no fallback: with nothing selected the
-    // panel reports the absence rather than querying a tenant it invented.
-    const tenantId = activeTenant();
-    if (!tenantId) {
-      setSecurityStateData(null);
-      setSecurityStateLoading(false);
-    } else {
-      setSecurityStateLoading(true);
-      api.get(`/v2/security-state/${encodeURIComponent(caseId)}`
-              + `?tenant_id=${encodeURIComponent(tenantId)}`)
-        .then((res) => {
-          const states = res.data?.states || [];
-          setSecurityStateData(states[0] || res.data);
-        })
-        .catch(() => setSecurityStateData(null))
-        .finally(() => setSecurityStateLoading(false));
-    }
-  }, [caseId, profile]);
-
+  // Each tab reads its own authorized projection. A case is not an incident,
+  // and an unavailable investigation engine cannot determine artifact status.
+  const [revision, retry] = React.useReducer(n => n + 1, 0);
+  const evidence = show("evidence");
+  const trajectory = show("trajectory");
+  const needProcess = show("process");
+  const security = show("security_state");
+  const graph = show("story") || show("graph") || show("attack") || show("verdict") || (needProcess && !embedded);
+  const [missingAssociation, setMissingAssociation] = useState(false);
   useEffect(() => {
-    loadInvestigation();
-  }, [loadInvestigation]);
+    const controller = new AbortController();
+    const { signal } = controller;
+    const current = () => !signal.aborted && tenant === activeTenant();
+    const id = encodeURIComponent(caseId);
+    const root = "/v2/cases/" + id;
+    let subject = "Case analysis";
+    async function load() {
+      setLoading(true);
+      setError(null);
+      try {
+        if (evidence) {
+          subject = "Case evidence";
+          const { data } = await api.get(root + "/artifacts?limit=500", { signal });
+          if (!current()) return;
+          setCaseArtifacts(readArtifacts(data, caseId, tenant));
+          setMissingAssociation(data.engine_association?.state === "NOT_ASSOCIATED");
+        }
+        if (graph) {
+          subject = "Investigation engine";
+          const { data } = await api.get(root + "/investigation?limit=500&profile=" + encodeURIComponent(profile), { signal });
+          if (!current()) return;
+          const result = readInvestigation(data, caseId, tenant);
+          setInv(result);
+          if (needProcess && !embedded) {
+            // Case-native observations have no incident ID. Retain only recorded
+            // process nodes and explicit spawn edges from this case's graph.
+            const nodes = (result.ikg?.nodes || []).filter(node => node.type === "process");
+            const parents = new Map((result.ikg?.edges || []).filter(edge => edge.type === "spawned")
+              .map(edge => [edge.target, edge.source]));
+            setProcessTreeData({ nodes: nodes.map(node => ({ entity_id: node.id, process: node.label,
+              parent_id: parents.get(node.id), pid: node.attrs?.pid })) });
+          }
+        }
+        if (trajectory) {
+          subject = "Device trajectory";
+          const { data } = await api.get(root + "/trajectory/device?limit=500", { signal });
+          if (!current()) return;
+          setTrajectoryData(readCase(data, caseId, tenant));
+        }
+        if (needProcess && embedded) {
+          subject = "Incident process tree";
+          const { data } = await api.get("/edr/process-tree?incident_id=" + id, { signal });
+          if (!current()) return;
+          setProcessTreeData(data);
+        }
+        if (security && tenant) {
+          subject = "Security state";
+          const { data } = await api.get("/v2/security-state/" + id + "?tenant_id=" + encodeURIComponent(tenant), { signal });
+          if (!current()) return;
+          setSecurityStateData(data?.states?.[0] || data);
+        }
+      } catch (err) {
+        if (current()) setError(caseReadError(err, subject));
+      } finally {
+        if (current()) setLoading(false);
+      }
+    }
+    load();
+    return () => controller.abort();
+  }, [caseId, tenant, profile, revision, evidence, graph, trajectory, needProcess, security, embedded]);
 
+  const validation = fixture || validationData(inv) || caseArtifacts.some(validationData);
   const h = inv?.header || {};
-  const band = String(h.verdict_band || "benign").toLowerCase();
-  const c = BAND_COLORS[band] || BAND_COLORS.suspicious;
+  const band = typeof h.verdict_band === "string" && h.verdict_band ? h.verdict_band.toLowerCase() : "unknown";
+  const c = BAND_COLORS[band] || { fg: "var(--nx-muted)" };
 
   const laneBreakdown = useMemo(() => {
     const counts = { process: 0, network: 0, file: 0, registry: 0, system: 0 };
@@ -319,9 +275,8 @@ export default function XdrInvestigationWorkspacePage(
     return list;
   }, [inv?.mitre_techniques, inv?.story?.steps]);
 
-  const Wrapper = embedded ? React.Fragment : XdrShell;
   return (
-    <Wrapper>
+    <>
       <div
         data-testid={embedded
           ? `investigation-engine-${(capabilities || []).join("-")}`
@@ -345,6 +300,9 @@ export default function XdrInvestigationWorkspacePage(
 
         </>)}
 
+        {validation && <div data-testid="case-validation-data" style={{ padding: "12px 22px", color: "var(--nx-medium)", fontSize: 13 }}>
+          <strong>Validation data</strong> · Synthetic test case. Exclude these results from live incident decisions.
+        </div>}
         {/* Tab Content Canvas */}
         <div style={embedded
               ? { padding: 0 }
@@ -352,15 +310,17 @@ export default function XdrInvestigationWorkspacePage(
           {loading ? (
             <div style={{ padding: 60, textAlign: "center", color: "var(--nx-muted)" }}>
               <RefreshCw size={24} className="spin" style={{ margin: "0 auto 12px" }} />
-              Reconstructing causal attack graph from IKG...
+              {evidence ? "Reading case artifacts…" : "Reading investigation data…"}
             </div>
           ) : error ? (
             <div style={{ padding: 40, textAlign: "center", color: "var(--nx-critical)" }}>
               <ShieldAlert size={24} style={{ margin: "0 auto 8px" }} />
-              {error}
+              <p role="alert">{error}</p>
+              <button type="button" className="nx-btn" onClick={retry}>Retry</button>
             </div>
           ) : (
             <>
+              {(inv?.noObservations || missingAssociation) && <p role="status">No engine observations are associated with this identifier.</p>}
               {/* TAB 1: ATTACK STORY */}
               {show("story") && (
                 <div data-testid="tab-story-content" style={{ display: "grid", gridTemplateColumns: "1.2fr 1fr", gap: 20 }}>
@@ -419,25 +379,25 @@ export default function XdrInvestigationWorkspacePage(
                         <div style={{ display: "flex", justifyContent: "space-between" }}>
                           <span style={{ color: "var(--nx-muted)" }}>Patient Zero Host:</span>
                           <span style={{ fontFamily: "var(--mono, monospace)", fontWeight: 600 }}>
-                            {inv?.patient_zero || inv?.header?.host || (inv?.ikg?.nodes?.find(n => n.type === 'host')?.label) || "None recorded"}
+                            {inv?.patient_zero || inv?.header?.host || "None recorded"}
                           </span>
                         </div>
                         <div style={{ display: "flex", justifyContent: "space-between" }}>
                           <span style={{ color: "var(--nx-muted)" }}>Root Process:</span>
                           <span style={{ fontFamily: "var(--mono, monospace)", fontWeight: 600 }}>
-                            {inv?.root_process || (inv?.ikg?.nodes?.find(n => n.type === 'process')?.label) || "None recorded"}
+                            {inv?.root_process || "None recorded"}
                           </span>
                         </div>
                         <div style={{ display: "flex", justifyContent: "space-between" }}>
                           <span style={{ color: "var(--nx-muted)" }}>Target Identity:</span>
                           <span style={{ fontFamily: "var(--mono, monospace)", fontWeight: 600 }}>
-                            {inv?.target_identity || (inv?.ikg?.nodes?.find(n => n.type === 'user')?.label) || "None recorded"}
+                            {inv?.target_identity || "None recorded"}
                           </span>
                         </div>
                         <div style={{ display: "flex", justifyContent: "space-between" }}>
                           <span style={{ color: "var(--nx-muted)" }}>Primary External C2:</span>
                           <span style={{ fontFamily: "var(--mono, monospace)", fontWeight: 600, color: "var(--nx-critical)" }}>
-                            {inv?.c2_endpoints || (inv?.ikg?.nodes?.find(n => n.type === 'socket' || n.type === 'ip')?.label) || "None recorded"}
+                            {inv?.c2_endpoints || "None recorded"}
                           </span>
                         </div>
                       </div>
@@ -521,12 +481,7 @@ export default function XdrInvestigationWorkspacePage(
                       <div style={{ fontSize: 11, fontWeight: 700, color: "var(--nx-muted)", textTransform: "uppercase" }}>
                         Timeline Sequence (Sorted by Timestamp)
                       </div>
-                      {trajectoryLoading ? (
-                        <div style={{ padding: 40, textAlign: "center", color: "var(--nx-muted)" }}>
-                          <RefreshCw size={18} className="spin" style={{ margin: "0 auto 8px" }} />
-                          Loading device trajectory events...
-                        </div>
-                      ) : (trajectoryData?.frames && trajectoryData.frames.length > 0) ? (
+                      {(trajectoryData?.frames && trajectoryData.frames.length > 0) ? (
                         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                           {trajectoryData.frames.map((ev, i) => (
                             <div key={i} style={{ padding: "8px 12px", borderRadius: 4, background: "var(--nx-surf-canvas)", border: "1px solid var(--nx-bd-quiet)", fontSize: 12, display: "flex", gap: 12 }}>
@@ -558,12 +513,7 @@ export default function XdrInvestigationWorkspacePage(
               {show("process") && (
                 <div data-testid="tab-process-content" style={{ background: "var(--nx-surf-canvas)", borderRadius: 6, border: "1px solid var(--nx-bd-quiet)", padding: 20 }}>
                   <h3 style={{ fontSize: 14, fontWeight: 700, margin: "0 0 12px" }}>Process Execution Hierarchy</h3>
-                  {processTreeLoading ? (
-                    <div style={{ padding: 40, textAlign: "center", color: "var(--nx-muted)" }}>
-                      <RefreshCw size={18} className="spin" style={{ margin: "0 auto 8px" }} />
-                      Building process ancestry tree...
-                    </div>
-                  ) : (processTreeData?.nodes && processTreeData.nodes.length > 0) ? (
+                  {(processTreeData?.nodes && processTreeData.nodes.length > 0) ? (
                     <div style={{ fontFamily: "var(--mono, monospace)", fontSize: 12, lineHeight: 1.8, background: "var(--nx-surf-primary)", padding: 18, borderRadius: 4, border: "1px solid var(--nx-bd-quiet)" }}>
                       {processTreeData.nodes.map((node, i) => (
                         <div key={node.entity_id || i} style={{ marginLeft: (node.parent_id ? 24 : 0), color: node.command_line ? "var(--nx-medium)" : "var(--nx-text)", display: "flex", gap: 8, alignItems: "center" }}>
@@ -633,12 +583,7 @@ export default function XdrInvestigationWorkspacePage(
                     State transitions are validated against triggers and recorded in the cryptographically sealed ledger.
                   </p>
 
-                  {securityStateLoading ? (
-                    <div style={{ padding: 40, textAlign: "center", color: "var(--nx-muted)" }}>
-                      <RefreshCw size={18} className="spin" style={{ margin: "0 auto 8px" }} />
-                      Loading authoritative security state from causal ledger...
-                    </div>
-                  ) : authoritativeSecurityState ? (
+                  {authoritativeSecurityState ? (
                     <>
                       <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 12, marginBottom: 24 }}>
                         {[
@@ -687,52 +632,40 @@ export default function XdrInvestigationWorkspacePage(
                 <div data-testid="tab-evidence-content" style={{ background: "var(--nx-surf-canvas)", borderRadius: 6, border: "1px solid var(--nx-bd-quiet)", padding: 20 }}>
                   <h3 style={{ fontSize: 14, fontWeight: 700, margin: "0 0 12px" }}>Extracted Evidence & Hash Chains</h3>
                   <p style={{ fontSize: 12.5, color: "var(--nx-muted)", margin: "0 0 16px" }}>
-                    Intermediate payload retention up to 64KB per decoding stage with SHA-256 verification.
+                    Case <code>{caseId}</code> · {caseArtifacts.length} artifact{caseArtifacts.length === 1 ? "" : "s"} returned
+                    {caseArtifacts.length === 500 && " (display limit reached)"}. Hashes are reported by the artifact store.
                   </p>
 
-                  {artifactsLoading ? (
-                    <div style={{ padding: 40, textAlign: "center", color: "var(--nx-muted)" }}>
-                      <RefreshCw size={18} className="spin" style={{ margin: "0 auto 8px" }} />
-                      Loading extracted artifacts...
-                    </div>
-                  ) : (
+                  {(
                     <NxDataTable rows={caseArtifacts} pageSize={25}
-                                 rowKey={(r, i) => r.sha256 || r.hash
-                                   || `${r.stage || r.name}-${i}`}
-                                 searchPlaceholder="Search artifact, hash, decoder"
+                                 rowKey={r => r.artifact_iid}
+                                 searchPlaceholder="Search identifier, hash, type or source"
                                  testid="case-artifacts-table"
                                  emptyTitle="No extracted artifact is recorded"
-                                 emptyHint="No multi-stage decode artifact or
-                                            intermediate hash was recorded for
-                                            this case — that is a statement
-                                            about this case, not a decoder
-                                            failure"
+                                 emptyHint="The artifact store returned no rows for this case."
                                  columns={[
-                      { key: "stage", header: "Artifact / stage", width: "220px",
-                        value: (r) => r.stage || r.name || "",
+                      { key: "stage", header: "Artifact ID", width: "220px",
+                        value: (r) => r.artifact_iid,
                         render: (r) => (
-                          <strong>{r.stage || r.name || "Artifact"}</strong>) },
+                          <strong>{r.artifact_iid}</strong>) },
                       { key: "type", header: "Type", width: "150px",
-                        value: (r) => r.type || r.category || "artifact",
+                        value: (r) => r.kind,
                         render: (r) => (
-                          <NxToken>{r.type || r.category || "artifact"}</NxToken>) },
+                          <NxToken>{r.kind}</NxToken>) },
                       { key: "hash", header: "SHA-256", width: "230px",
                         value: (r) => r.sha256 || r.hash || "",
                         render: (r) => ((r.sha256 || r.hash)
                           ? <span className="nx-mono">{r.sha256 || r.hash}</span>
                           : <span className="nx-absent">—</span>) },
-                      { key: "decoded", header: "Decoded output",
-                        value: (r) => r.preview || r.decoded || "",
-                        render: (r) => ((r.preview || r.decoded)
-                          ? <span className="nx-mono">
-                              {r.preview || r.decoded}
-                            </span>
-                          : <span className="nx-absent">—</span>) },
-                      { key: "stop_reason", header: "Stop reason", width: "170px",
-                        value: (r) => r.stop_reason || r.stop || "",
-                        render: (r) => (r.stop_reason || r.stop
-                          ? <NxState value={r.stop_reason || r.stop} />
-                          : <span className="nx-absent">—</span>) },
+                      { key: "source", header: "Source", width: "155px",
+                        value: r => r.source || "", render: r => r.source || "—" },
+                      { key: "acquisition_time", header: "Captured", width: "185px",
+                        value: r => r.acquisition_time || "", render: r => r.acquisition_time || "—" },
+                      { key: "value", header: "Recorded value",
+                        value: r => r.value?.slice(0, 512) || "",
+                        render: r => r.value ? <span className="nx-mono" style={{ overflowWrap: "anywhere" }}>
+                          {r.value.slice(0, 512)}{r.value.length > 512 && "…"}
+                        </span> : <span className="nx-absent">—</span> },
                     ]} />
                   )}
                 </div>
@@ -743,7 +676,7 @@ export default function XdrInvestigationWorkspacePage(
                 <div data-testid="tab-verdict-content" style={{ background: "var(--nx-surf-canvas)", borderRadius: 6, border: "1px solid var(--nx-bd-quiet)", padding: 20 }}>
                   <h3 style={{ fontSize: 14, fontWeight: 700, margin: "0 0 12px" }}>Deterministic Verdict Engine Breakdown</h3>
                   <p style={{ fontSize: 12.5, color: "var(--nx-muted)", margin: "0 0 16px" }}>
-                    The verdict is computed deterministically from canonical evidence and evaluated against explainability patterns.
+                    {band === "unknown" ? "No supported verdict is available for this case." : "Assessment reported by the case engine."}
                   </p>
                   <div style={{ background: "var(--nx-surf-primary)", borderRadius: 4, padding: 16, border: "1px solid var(--nx-bd-quiet)", fontSize: 12.5 }}>
                     <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 8 }}>
@@ -753,7 +686,7 @@ export default function XdrInvestigationWorkspacePage(
                     <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 8 }}>
                       <span style={{ color: "var(--nx-muted)" }}>Risk Score:</span>
                       <span style={{ fontFamily: "var(--mono, monospace)", color: "var(--nx-critical)" }}>
-                        {h.incident_score ?? h.device_score != null ? `${h.incident_score ?? h.device_score} / 100` : "Not recorded"}
+                        {(h.incident_score ?? h.device_score) != null ? `${h.incident_score ?? h.device_score} / 100` : "Not recorded"}
                       </span>
                     </div>
                     <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 8 }}>
@@ -783,14 +716,14 @@ export default function XdrInvestigationWorkspacePage(
                       <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 8 }}>
                         <span style={{ color: "var(--nx-muted)" }}>Contributing Evidence Signals:</span>
                         <span style={{ fontFamily: "var(--mono, monospace)", color: "var(--nx-benign)" }}>
-                          {(inv?.explainability?.positive?.reasons || []).length || h.event_count || 0} signals observed
+                          {inv?.explainability?.positive?.reasons?.length ?? "Not recorded"}
                         </span>
                       </div>
                     )}
                     <div style={{ display: "flex", justifyContent: "space-between" }}>
                       <span style={{ color: "var(--nx-muted)" }}>Negative Pattern Coverage:</span>
                       <span style={{ fontFamily: "var(--mono, monospace)", color: "var(--nx-info)" }}>
-                        {(inv?.explainability?.negative_patterns || []).length} patterns evaluated
+                        {inv?.explainability?.negative_patterns?.length ?? "Not recorded"}
                       </span>
                     </div>
                   </div>
@@ -944,6 +877,6 @@ export default function XdrInvestigationWorkspacePage(
           )}
         </div>
       </div>
-    </Wrapper>
+    </>
   );
 }

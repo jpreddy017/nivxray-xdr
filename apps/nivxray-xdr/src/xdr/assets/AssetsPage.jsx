@@ -13,7 +13,7 @@
  *   Cloud         NOT AVAILABLE — no cloud asset producer is connected
  *   Applications  NOT AVAILABLE — no application inventory producer exists
  */
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowUpRight } from "lucide-react";
 
@@ -22,9 +22,12 @@ import {
   NxPageShell, NxTabs, NxDataTable, NxFlyout, NxEmpty, NxChip,
   NxVerdict, NxMetric, NxFact, NxStatus,
 } from "@/xdr/nx";
-import { listEndpoints } from "@/xdr/integrations/endpointApi";
+import { enrolledComputers, listEndpoints } from "@/xdr/integrations/endpointApi";
+import { CrucibleScope } from "@/xdr/components/CrucibleScope";
+import { useAuth } from "@/lib/auth";
+import { useAccess } from "@/xdr/access/AccessProvider";
 import { getSessionContext } from "@/xdr/api/platformApi";
-import { activeTenant, setActiveTenant } from "@/lib/tenant";
+import { activeTenant, setActiveTenant, tenantAuthoritySealed } from "@/lib/tenant";
 import "@/xdr/nx/nx-entity.css";
 
 const TABS = [
@@ -147,7 +150,55 @@ function EntityFlyoutBody({ row }) {
   );
 }
 
+function inventoryTimeout(e) {
+  if (!e?.response) return ["ECONNABORTED", "ETIMEDOUT"].includes(e?.code);
+  const { status, data } = e.response;
+  if ([408, 504].includes(status)) return true;
+  if (![500, 503].includes(status)) return false;
+  const detail = data?.detail ?? data;
+  const reason = detail?.reason ?? detail;
+  // Older deployments return an unstructured MongoDB timeout. Never render it.
+  return reason === "INVENTORY_TIMEOUT" || (typeof reason === "string" &&
+    reason.includes("PlanExecutor error during aggregation :: caused by :: operation exceeded time limit"));
+}
+
+const enrollmentColumns = [
+  { key: "hostname", header: "Computer" },
+  { key: "endpoint_id", header: "Endpoint ID" },
+  { key: "os", header: "OS" },
+  { key: "enrollment_state", header: "Enrollment" },
+  { key: "last_seen", header: "Last seen", render: row => fmtWhen(row.last_seen) || "—" },
+];
+
 export default function AssetsPage() {
+  // The shell resolves one authenticated customer. Re-resolve after picking
+  // a customer locally instead of treating a local selection as a grant.
+  const [revision, setRevision] = useState(0);
+  return <XdrShell key={revision}>
+    <Inventory onCustomerSelected={() => setRevision(n => n + 1)} />
+  </XdrShell>;
+}
+
+function Inventory({ onCustomerSelected }) {
+  const { user, loading: signingIn, mustChangePassword } = useAuth();
+  const scope = useContext(CrucibleScope);
+  const access = useAccess();
+  const tenant = scope?.tenant;
+  const selected = activeTenant();
+  const authenticated = !signingIn && !mustChangePassword && !!user?.email &&
+    !user.disabled && !user.must_change_password;
+  const authorized = authenticated && scope?.email === user.email && !scope.incidentId &&
+    typeof tenant === "string" && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(tenant) &&
+    !/^default$/i.test(tenant) && !tenantAuthoritySealed() && (!selected || selected === tenant);
+  const fallbackAllowed = authorized && access.available && access.principal === user.email &&
+    ((access.basis === "TENANT_SCOPED_RBAC_GRANT" && !access.crossTenant && access.tenant === tenant) ||
+     (access.basis === "CROSS_TENANT_ADMIN_ROLE" && access.crossTenant));
+  return <CustomerInventory key={authorized ? JSON.stringify([tenant, user.email]) : "unbound"}
+    account={authenticated ? user : null} tenant={authorized ? tenant : null}
+    fallbackAllowed={fallbackAllowed} onCustomerSelected={onCustomerSelected} />;
+}
+
+function CustomerInventory({ account, tenant, fallbackAllowed, onCustomerSelected }) {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const tab = TABS.some((t) => t.key === params.get("tab"))
@@ -160,33 +211,75 @@ export default function AssetsPage() {
   const [openRow, setOpenRow] = useState(null);
   const [needsTenant, setNeedsTenant] = useState(false);
   const [customers, setCustomers]     = useState([]);
+  const [enrollments, setEnrollments] = useState(null);
+  const pending = useRef(null);
+  const mayRead = useRef(fallbackAllowed);
+  mayRead.current = fallbackAllowed;
 
   const load = useCallback(async () => {
-    setLoading(true); setError(null); setNeedsTenant(false);
+    pending.current?.abort();
+    const request = new AbortController();
+    pending.current = request;
+    const { signal } = request;
+    const token = localStorage.getItem("nvx_token");
+    const current = () => !signal.aborted && localStorage.getItem("nvx_token") === token &&
+      !tenantAuthoritySealed() && (!activeTenant() || activeTenant() === tenant);
+    setRows([]); setOpenRow(null); setMeta(null); setEnrollments(null);
+    setLoading(true); setError(null); setNeedsTenant(false); setCustomers([]);
     try {
-      const d = await listEndpoints();
-      setRows(d.endpoints || []);
+      if (!account || !token || tenantAuthoritySealed()) {
+        setError("Sign in again to verify your customer access.");
+        return;
+      }
+      if (!tenant) {
+        setNeedsTenant(true);
+        const sess = await getSessionContext();
+        if (!signal.aborted && localStorage.getItem("nvx_token") === token)
+          setCustomers((sess?.customers || []).map(c => c.customer).filter(Boolean));
+        return;
+      }
+      const d = await listEndpoints({ signal, tenant });
+      if (!current()) return;
+      if (!Array.isArray(d?.endpoints) || ("tenant_id" in d && d.tenant_id !== tenant) ||
+          d.endpoints.some(r => (r?.tenant_id ?? r?.tenant) !== tenant ||
+            ("tenant" in r && r.tenant !== tenant))) {
+        setError("The inventory did not match the selected customer.");
+        return;
+      }
+      setRows(d.endpoints);
       setMeta({ source: d.source, note: d.note,
                 contract: d.identity_contract });
     } catch (e) {
-      const det = e?.response?.data?.detail;
-      // The EDR control plane has NO default tenant by design, so a
-      // cross-tenant operator must name one. That is an authorization fact,
-      // not a failure — so we ask, rather than inventing `default`.
-      if (det?.code === "TENANT_REQUIRED") {
-        setNeedsTenant(true);
+      if (!tenant || !current()) return;
+      if (inventoryTimeout(e) && mayRead.current) {
+        setError("The observation inventory timed out. User and device observations are unavailable.");
         try {
-          const sess = await getSessionContext();
-          setCustomers((sess?.customers || []).map((c) => c.customer)
-            .filter(Boolean));
-        } catch { /* customers unavailable — the picker degrades to input */ }
+          const computers = await enrolledComputers(tenant, signal);
+          if (current() && mayRead.current) setEnrollments(computers);
+        } catch {
+          if (current()) setError("The observation inventory timed out. Enrollment data is also unavailable.");
+        }
       } else {
-        setError(det?.reason || det || e?.message
-          || "Failed to load the asset inventory.");
+        setError(inventoryTimeout(e) ? "The observation inventory timed out. Check customer access and retry."
+          : "The observation inventory is unavailable. Verify customer access and retry.");
       }
-    } finally { setLoading(false); }
-  }, []);
-  useEffect(() => { load(); }, [load]);
+    } finally { if (!signal.aborted) setLoading(false); }
+  }, [account, tenant]);
+  useLayoutEffect(() => {
+    const invalidate = (event) => {
+      if (event.key && !["nvx_token", "nvx_email", "nvx_tenant"].includes(event.key)) return;
+      pending.current?.abort();
+      setRows([]); setOpenRow(null); setMeta(null); setEnrollments(null);
+      setCustomers([]); setNeedsTenant(false); setLoading(false);
+      setError("Your session or customer changed. Reload to verify access.");
+    };
+    window.addEventListener("storage", invalidate);
+    load();
+    return () => {
+      pending.current?.abort();
+      window.removeEventListener("storage", invalidate);
+    };
+  }, [load]);
 
   const setTab = (k) => {
     const next = new URLSearchParams(params);
@@ -283,13 +376,12 @@ export default function AssetsPage() {
   ], []);
 
   return (
-    <XdrShell>
+    <>
       <NxPageShell
         eyebrow="Exposure"
         title="Assets"
-        description="One inventory for everything NivXRay can attribute to this
-                     tenant. Select a row to inspect the entity, then open the
-                     full Entity 360 when you need its trajectory."
+        description={error ? "Observation inventory unavailable for this customer."
+          : "Inspect the devices and users observed for this customer. Select a device to open Entity 360."}
         testid="xdr-assets-page"
         action={
           <button className="nx-dt-btn" onClick={load}
@@ -299,7 +391,7 @@ export default function AssetsPage() {
         <NxTabs
           tabs={TABS.map((t) => ({
             ...t,
-            count: t.key === "devices" ? rows.length
+            count: !meta ? null : t.key === "devices" ? rows.length
                  : t.key === "users"   ? userRows.length : null,
           }))}
           active={tab} onChange={setTab} testid="assets-tabs"
@@ -312,7 +404,7 @@ export default function AssetsPage() {
           </div>
         )}
 
-        {tab === "devices" && (needsTenant ? (
+        {(tab === "devices" || tab === "users") && (needsTenant ? (
           <section className="nx-sec" data-testid="assets-tenant-required">
             <h3 className="nx-sec-title">Select a customer</h3>
             <p style={{ fontSize: 12.5, color: "var(--nx-text-dim)",
@@ -327,7 +419,7 @@ export default function AssetsPage() {
                 {customers.map((c) => (
                   <button key={c} className="nx-dt-btn"
                           data-testid={`assets-pick-tenant-${c}`}
-                          onClick={() => { setActiveTenant(c); load(); }}>
+                          onClick={() => { setActiveTenant(c); onCustomerSelected(); }}>
                     {c}
                   </button>
                 ))}
@@ -347,7 +439,21 @@ export default function AssetsPage() {
               </div>
             )}
           </section>
-        ) : (
+        ) : error ? (
+          <section className="nx-sec" data-testid="assets-observation-unavailable">
+            <p role="alert">{error}</p>
+            {tab === "devices" && fallbackAllowed && enrollments !== null && <>
+              <h3 className="nx-sec-title">Enrolled computers</h3>
+              <p>Partial view from the enrollment registry for {tenant}. Observed users, activity,
+                 incidents and verdicts are unavailable.</p>
+              <NxDataTable columns={enrollmentColumns} rows={enrollments} rowKey={r => r.endpoint_id}
+                searchPlaceholder="Search computer or endpoint ID" pageSize={25}
+                emptyTitle="No enrollment records for this customer"
+                emptyHint="Observation inventory is still unavailable."
+                testid="assets-enrollment-table" />
+            </>}
+          </section>
+        ) : !loading && meta && tab === "devices" ? (
           <NxDataTable
             columns={deviceColumns} rows={rows} rowKey={(r) => r.device_ref}
             loading={loading} error={error} onRefresh={load}
@@ -360,9 +466,9 @@ export default function AssetsPage() {
                        that can be attributed to this tenant."
             testid="assets-devices-table"
           />
-        ))}
+        ) : loading ? <p role="status">Loading observation inventory…</p> : null)}
 
-        {tab === "users" && (
+        {tab === "users" && meta && (
           <>
             <div className="nx-eh-prov" style={{ margin: "10px 0 12px" }}
                  data-testid="assets-users-derivation">
@@ -436,6 +542,6 @@ export default function AssetsPage() {
       >
         {openRow && <EntityFlyoutBody row={openRow} />}
       </NxFlyout>
-    </XdrShell>
+    </>
   );
 }
