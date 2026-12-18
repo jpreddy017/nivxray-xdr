@@ -146,6 +146,40 @@ it("retains activity and exposes a background read failure", async () => {
   await tick(30000); expect(api.get).toHaveBeenCalledTimes(2);
 });
 
+it("keeps the inspected event when a pending refresh returns a completely new page", async () => {
+  let finish;
+  api.get.mockResolvedValueOnce(response(["inspect"]))
+    .mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }))
+    .mockResolvedValue(response(["resumed"]));
+  await mount(); await tick();
+  const pending = api.get.mock.calls[1][1].signal;
+  fireEvent.click(screen.getByText("inspect")); await settle();
+  finish(response(["displaced"])); await settle();
+  expect(screen.getByText("Back to activity")).toBeTruthy();
+  expect(pending.aborted).toBe(true);
+  expect(api.get.mock.calls.some(([url]) => url.endsWith("/focus"))).toBe(false);
+  expect(screen.getByTestId("v3-loaded-count").textContent).toContain("1 events loaded");
+  await tick(30000);
+  expect(api.get).toHaveBeenCalledTimes(2);
+  fireEvent.click(screen.getByText("Back to activity")); await settle(); await tick();
+  expect(screen.getByText("resumed")).toBeTruthy();
+});
+
+it("manual pause cancels only the in-flight automatic read and ignores late errors", async () => {
+  let fail;
+  api.get.mockResolvedValueOnce(response(["initial"]))
+    .mockImplementationOnce(() => new Promise((_, reject) => { fail = reject; }))
+    .mockResolvedValue(response(["resumed"]));
+  await mount(); await tick();
+  fireEvent.click(screen.getByTestId("v3-auto-refresh")); await settle();
+  fail(Error("late timeout")); await settle();
+  expect(screen.queryByTestId("v3-read-error")).toBeNull();
+  expect(screen.getByText("initial")).toBeTruthy();
+  await tick(30000); expect(api.get).toHaveBeenCalledTimes(2);
+  fireEvent.click(screen.getByTestId("v3-auto-refresh")); await settle(); await tick();
+  expect(screen.getByText("resumed")).toBeTruthy();
+});
+
 it("does not reopen a closed inspection when its event leaves the refreshed head", async () => {
   api.get.mockResolvedValueOnce(response(["inspect"]))
     .mockResolvedValue(response(["new head"]));

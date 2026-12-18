@@ -9,7 +9,7 @@ const actions = {
   LINK_ALIVE_NO_NEW_EVIDENCE: ["Heartbeat only", "The link is active. Check collection settings and recent activity before concluding the device was idle."],
   NEVER_DELIVERED: ["No deliveries recorded", "Check enrollment and verify the first authenticated event before relying on this device."],
   CREDENTIAL_REVOKED: ["Credential revoked", "Delivery is disabled. Confirm retirement or arrange authorized re-enrollment."],
-  DELIVERY_WITHIN_DECLARED_CADENCE: ["Within cadence", "Events arrived within the expected interval. Live Query support and prevention are separate checks."],
+  DELIVERY_WITHIN_DECLARED_CADENCE: ["Within cadence at last check", "Events arrived within the expected interval. Live Query support and prevention are separate checks."],
 };
 
 export const DeviceReading = createContext(undefined);
@@ -57,7 +57,8 @@ export function deliverySnapshot(data, tenant, endpoint) {
     ? "DELIVERY_BACKLOGGED_AT_SENSOR" : statusBasis[status];
   const [label, action] = actions[basis];
   const cadence = t.report_interval_seconds;
-  return { at: utc(data.readAt), label, action, state: status,
+  const backlog = status === "SILENT" && Number.isSafeInteger(queued) && queued > 0;
+  return { at: utc(data.readAt), label, action, state: status, backlog,
     cadence: Number.isFinite(cadence) && cadence > 0 ? cadence + " s" : "Unreported",
     heartbeat: utc(beat), delivered: utc(last), queued: count(queued) };
 }
@@ -100,10 +101,12 @@ function Snapshot({ tenant, endpoint, initial }) {
       </div>
       {s ? <>
         <p>{s.action}</p>
+        {s.backlog && <p><strong>Last reported queue · {s.queued}</strong> events.
+          {" "}Current depth unknown. Preserve the local queue until delivery is reconciled.</p>}
         <details>
           <summary>Delivery details · read {s.at}</summary>
           <dl>
-            {[["Last heartbeat", s.heartbeat], ["Events queued", s.queued],
+            {[["Last heartbeat", s.heartbeat], ["Last reported queue", s.queued],
               ["Report interval", s.cadence]].map(([key, value]) =>
                 <div key={key}><dt>{key}</dt><dd>{value}</dd></div>)}
           </dl>

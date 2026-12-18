@@ -55,7 +55,7 @@ describe("Delivery review", () => {
     ["REVOKED", 0, "Credential revoked"],
     ["ENROLLED_NO_TELEMETRY", null, "No deliveries recorded"],
     ["SILENT", 3, "Delivery stopped"],
-    ["CONNECTED", 0, "Within cadence"],
+    ["CONNECTED", 0, "Within cadence at last check"],
   ])("distinguishes %s with queue depth %s", (status, depth, label) => {
     const data = fixture();
     data.computer.status = status;
@@ -81,6 +81,14 @@ describe("Delivery review", () => {
     r.rerender(view("a", "__listed__"));
     r.rerender(view("a", ""));
     expect(api.get).not.toHaveBeenCalled();
+  });
+  it("marks a silent device's positive queue as a historical reading", () => {
+    const reading = fixture();
+    reading.computer.telemetry.queue_depth_at_sensor = 125;
+    render(<DeliveryReview tenant="a" endpoint="one" reading={reading} />);
+    expect(screen.getByText(/Last reported queue · 125/)).toBeTruthy();
+    expect(screen.getByText(/Current depth unknown/)).toBeTruthy();
+    expect(screen.queryByText("Events queued")).toBeNull();
   });
   it("forgets old evidence on refresh and sanitizes errors", async () => {
     api.get.mockResolvedValueOnce({ data: fixture() }).mockRejectedValueOnce(Error("sensitive detail"));

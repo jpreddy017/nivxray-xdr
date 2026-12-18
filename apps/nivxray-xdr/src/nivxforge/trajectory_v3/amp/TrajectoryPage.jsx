@@ -171,6 +171,19 @@ function TrajectoryCanvas({ device, customer, sandbox }) {
   const [readError, setReadError] = useState(null);
   const [olderError, setOlderError] = useState(null);
   const loadedScope = useRef(null);
+  const pollScheduled = useRef(false);
+  const activePoll = useRef(null);
+  // Opening a row can race the 10 s refresh. Stopping the timer alone
+  // leaves an earlier request free to evict the selection. Invalidate
+  // that request even when the transport has already resolved.
+  const pausePoll = useCallback(() => {
+    const poll = activePoll.current;
+    if (!poll || poll.id !== req.current) return;
+    activePoll.current = null;
+    req.current += 1;
+    poll.ac.abort();
+    setLoading(false);
+  }, []);
   const [lastUpdated, setLastUpdated] = useState(null);
   const olderRequest = useRef(null);
   const [retry, setRetry] = useState(0);
@@ -234,6 +247,12 @@ function TrajectoryCanvas({ device, customer, sandbox }) {
   useEffect(() => {
     const changed = loadedScope.current !== scope;
     loadedScope.current = scope;
+    const automatic = !changed && pollScheduled.current;
+    pollScheduled.current = false;
+    if (automatic && (!autoRefresh || details)) {
+      setLoading(false);
+      return undefined;
+    }
     setReadError(null);
     setOlderError(null);
     if (perf) {
@@ -244,6 +263,7 @@ function TrajectoryCanvas({ device, customer, sandbox }) {
       return undefined;
     }
     const ac = new AbortController(), id = ++req.current, t = performance.now();
+    if (automatic) activePoll.current = { id, ac };
     if (changed) {
       setData(null);
       setOlder({ events: [], cursor: null });
@@ -268,15 +288,27 @@ function TrajectoryCanvas({ device, customer, sandbox }) {
     api.get(url, { params: { presentation: "v3", time_start: iso(t0), time_end: iso(t1), lane_start: 0, lane_end: 100000, limit: 500, scenario }, signal: ac.signal })
       .then(({ data: d }) => { if (id !== req.current) return; const response = d?.v3 || d; if (!response || /UNAVAILABLE|FAILED_CLOSED|NOT_RESOLVED/.test(String(response.state || ""))) { throw new Error("Trajectory evidence contract unavailable"); } timing.current.fetch = Math.round(performance.now() - t); setData(d.v3 || d); setLastUpdated(Date.now()); if (pendingJump.current) { returnTo.current = true; pendingJump.current = false; } setOlder({ events: [], cursor: (d.v3 || d)?.e3_preview?.older_cursor || null }); })
       .catch((e) => { if (id === req.current && e?.name !== "CanceledError") setReadError(classifyReadError(e)); })
-      .finally(() => { if (id === req.current) setLoading(false); });
-    return () => { req.current += 1; ac.abort(); olderRequest.current?.abort(); olderRequest.current = null; };
-  }, [url, t0, t1, perf, scenario, retry, customer.state, customer.tenant, scope]);
+      .finally(() => {
+        if (activePoll.current?.id === id) activePoll.current = null;
+        if (id === req.current) setLoading(false);
+      });
+    return () => {
+      if (activePoll.current?.id === id) activePoll.current = null;
+      req.current += 1;
+      ac.abort();
+      olderRequest.current?.abort();
+      olderRequest.current = null;
+    };
+    // Selection and pause are read only when a scheduled request starts.
+    // Changing either must not initiate a new history request.
+  }, [url, t0, t1, perf, scenario, retry, customer.state, customer.tenant, scope]); // eslint-disable-line react-hooks/exhaustive-deps
   // Poll only after the previous read finishes. Keep inspections and older
   // pages stable; returning to the activity list resumes head refreshes.
   useEffect(() => {
     if (!autoRefresh || perf || loading || details || older.events.length || readError || !data) return undefined;
     const tick = () => {
       if (document.visibilityState !== "visible" || olderRequest.current) return;
+      pollScheduled.current = true;
       setNow(Date.now());
       setRetry((n) => n + 1);
     };
@@ -360,12 +392,13 @@ function TrajectoryCanvas({ device, customer, sandbox }) {
   const dets = (data?.e3_preview?.detections_all || []).map((d) => ({ ...d, ms: d.ms || Date.parse(d.at) }));
 
   const select = useCallback((it, center = false) => {
+    pausePoll();
     if (center) returnTo.current = true;
     setDeep({ state: "FOCUSED", id: it.ev.event_iid });
     setDetails(true);
     setNetSum(false);
     upd({ event: it.ev.event_iid });
-  }, [upd]);
+  }, [upd, pausePoll]);
 
   useEffect(() => {
     if (!data || !wanted || perf) return;
@@ -679,7 +712,10 @@ function TrajectoryCanvas({ device, customer, sandbox }) {
             </div>
           </div></div>
           <div data-testid="v3-status-bar" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12, padding: "7px 12px", fontSize: 12, color: C.muted, borderBottom: `1px solid ${C.line}` }}>
-            {!perf && <button className="v3-btn" data-testid="v3-auto-refresh" aria-pressed={autoRefresh} onClick={() => setAutoRefresh((v) => !v)}>{autoRefresh ? "Pause updates" : "Resume updates"}</button>}
+            {!perf && <button className="v3-btn" data-testid="v3-auto-refresh" aria-pressed={autoRefresh} onClick={() => {
+              if (autoRefresh) pausePoll();
+              setAutoRefresh(v => !v);
+            }}>{autoRefresh ? "Pause updates" : "Resume updates"}</button>}
             {!perf && <span data-testid="v3-refresh-state">{!autoRefresh ? "Updates paused" : details ? "Updates paused while viewing details" : older.events.length ? "Updates paused while viewing older history" : readError ? "Updates unavailable — retry" : loading ? "Updating…" : "Auto-refresh every 10s"}{lastUpdated && ` · Last read ${new Date(lastUpdated).toLocaleTimeString()}`}</span>}
             {!perf && older.events.length > 0 && <button className="v3-btn" data-testid="v3-refresh-latest" onClick={() => { setOlder({ events: [], cursor: null }); setDetails(false); setDeep(null); upd({ event: null }); setNow(Date.now()); setRetry((n) => n + 1); }}>Latest in range</button>}
             <span data-testid="v3-loaded-count">{readError ? (readError.kind === "NO_CUSTOMER" ? "No customer selected" : readError.kind === "DENIED" ? "Access denied" : "Evidence unavailable") : loading ? "Loading evidence…" : <>{model.items.length} events loaded{older.cursor ? " · older evidence available" : ""}</>}</span>
