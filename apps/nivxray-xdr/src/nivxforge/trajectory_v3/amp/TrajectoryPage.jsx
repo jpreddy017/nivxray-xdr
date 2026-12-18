@@ -1,8 +1,10 @@
 import { ChevronDown, ChevronLeft, ChevronRight, Info, Search, X } from "lucide-react";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { stagePivot, useSandboxScope } from "@/nivxforge/components/SandboxPivot";
+import { sandboxEnabled, stagePivot, useSandboxScope } from "@/nivxforge/components/SandboxPivot";
 import { eventDigest, sha256 } from "./fileDigest";
+import FileAnalysisDialog from "./FileAnalysisDialog";
+import { activeTenant } from "@/lib/tenant";
 import api from "@/lib/api";
 import { fileSightings } from "@/nivxforge/edrApi";
 import {
@@ -175,6 +177,8 @@ function TrajectoryCanvas({ device, customer, sandbox }) {
   const [hover, setHover] = useState(null);
   const [showF, setShowF] = useState(false);
   const [menu, setMenu] = useState(null);
+  const [analysis, setAnalysis] = useState(null);
+  const closeAnalysis = useCallback(() => setAnalysis(null), []);
   const [approval, setApproval] = useState(null);
   const [notice, setNotice] = useState(null);
   const [deep, setDeep] = useState(null);
@@ -439,6 +443,21 @@ function TrajectoryCanvas({ device, customer, sandbox }) {
     model.items.includes(menu.it) && /REAL PRODUCTION EVIDENCE/i.test(data?.e3_preview?.data_label || "") &&
     [data.tenant, data.tenant_id, data.computer?.tenant_id, origin.tenant, origin.tenant_id]
       .every(id => id == null || id === sandbox.tenant));
+  const reviewAllowed = analysis && sandbox && sandbox.actor === analysis.actor &&
+    sandbox.tenant === analysis.tenant && customer.state === CUSTOMER_READY &&
+    customer.tenant === analysis.tenant && !readError && !perf && !scenario;
+  useEffect(() => {
+    if (analysis && !reviewAllowed) closeAnalysis();
+  }, [analysis, reviewAllowed, closeAnalysis]);
+  const openWorkspace = () => {
+    const handoff = reviewAllowed && stagePivot(sandbox, analysis.digest, analysis.source);
+    closeAnalysis();
+    if (!handoff) { say("The analyst session changed. Reopen the trajectory."); return; }
+    const event = analysis.source.eventId;
+    // Keep the exact event on the previous history entry when returning from a report.
+    if (wanted !== event) upd({ event }, true);
+    navigate("/edr/crucible/analysis", handoff);
+  };
   const onAction = (a, v) => {
     const it = menu?.it;
     setMenu(null);
@@ -446,22 +465,19 @@ function TrajectoryCanvas({ device, customer, sandbox }) {
     else if (a === "search") { upd({ q: v }); setHitIdx(-1); }
     else if (a === "isolate") upd({ iso: v.ev.event_iid });
     else if (a === "file-analysis") {
-      if (!canAnalyze || !sha256(v) || v !== (menu.file ? sha256(menu.file.digest) : eventDigest(it))) {
+      if (!canAnalyze || activeTenant() !== sandbox.tenant || !sha256(v) || v !== (menu.file ? sha256(menu.file.digest) : eventDigest(it))) {
         say("Reopen this file from the current customer's trajectory.");
         return;
       }
       const path = menu.file ? menu.file.filename : it.target?.path;
-      const handoff = stagePivot(sandbox, v, {
+      const source = {
         role: menu.file?.role || (it.targetIid ? "Executed image" : "File"),
         filename: String(path || "").split(/[\\/]/).pop().slice(-180),
         device: data.computer?.hostname || device,
         observed: Number.isFinite(origin.timestamp_instant_ms) ? iso(origin.timestamp_instant_ms) : null,
         eventId: origin.event_iid,
-      });
-      if (!handoff) { say("The analyst session changed. Reopen the trajectory."); return; }
-      // Keep the exact event on the previous history entry when returning from a report.
-      if (wanted !== origin.event_iid) upd({ event: origin.event_iid }, true);
-      navigate("/edr/crucible/analysis", handoff);
+      };
+      setAnalysis({ digest: v, source, tenant: sandbox.tenant, actor: sandbox.actor });
     }
     // The file investigation is its own surface: open it in a new tab so this
     // device canvas, and whatever the analyst was reading on it, stays put.
@@ -682,6 +698,7 @@ function TrajectoryCanvas({ device, customer, sandbox }) {
           {hover.it.ev.e3_detection && <div style={{ color: C.red }}>{hover.it.ev.e3_detection.name}</div>}</> : hover.text}
       </div>}
       {menu && <ContextMenu menu={menu} onAction={onAction} canAnalyze={canAnalyze} />}
+      {sandboxEnabled && reviewAllowed && <FileAnalysisDialog selection={analysis} onClose={closeAnalysis} onWorkspace={openWorkspace} />}
       {approval && <ApprovalDialog req={approval} onCancel={() => setApproval(null)} onConfirm={confirmApproval} />}
       {dbg && <Debug data={data} timing={timing.current} deep={deep} />}
     </div>

@@ -31,6 +31,10 @@
 }
 .nv-sandbox__intro .nv-hash__title { flex-basis:100%; }
 .nv-sandbox__digest code { user-select:all; overflow-wrap:anywhere; }
+.nv-sandbox__policy { border-top:1px solid var(--border); padding:10px 0 0; margin:14px 0 0; font-size:12px; }
+.nv-sandbox__policy div { display:flex; justify-content:space-between; gap:4px 12px; padding:4px 0; flex-wrap:wrap; }
+.nv-sandbox__policy dt { color:var(--text-dim); }
+.nv-sandbox__policy dd { font-weight:600; margin:0; }
 .nv-sandbox__source {display:flex;gap:12px 22px;align-items:flex-start;flex-wrap:wrap;padding:14px 16px;
     font-size:13px;border-left:3px solid var(--cyan);background:var(--panel);border-radius:6px;overflow-wrap:anywhere}
 .nv-sandbox__source > div {flex:1 1 420px;min-width:0}

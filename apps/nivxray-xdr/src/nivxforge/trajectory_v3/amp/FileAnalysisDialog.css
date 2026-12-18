@@ -1,0 +1,25 @@
+.v3amp .v3-file-dialog {
+  width:min(670px,calc(100vw - 24px)); max-height:calc(100dvh - 32px);
+  border:1px solid var(--v3-line); border-radius:10px; background:var(--v3-panel);
+  color:var(--v3-text); padding:0; margin:auto; box-shadow:0 20px 60px rgb(0 0 0 / .4);
+  overflow-y:auto; overscroll-behavior:contain; font-size:14px;
+}
+.v3amp .v3-file-dialog::backdrop { background:rgb(4 9 18 / .64) }
+.v3-file-dialog__body { padding:clamp(14px,3vw,24px); overflow-wrap:anywhere }
+.v3-file-dialog__body > header,.v3-file-dialog__body > footer { display:flex; align-items:center; gap:12px }
+.v3-file-dialog__body > header > svg,.v3-file-dialog__body > header span { color:var(--v3-accent) }
+.v3-file-dialog__body > header span { font-size:13px; font-weight:600 }
+.v3-file-dialog__body > header h2 { margin:2px 0 0; font-size:21px; font-weight:650 }
+.v3-file-dialog__body > header button { margin-left:auto }
+.v3-file-dialog__facts {
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px 18px;
+  border-top:1px solid var(--v3-line); padding-top:16px; margin:16px 0 20px;
+}
+.v3-file-dialog__facts dt { color:var(--v3-muted); font-size:12px; margin-bottom:4px }
+.v3-file-dialog__facts dd { margin:0; line-height:1.4 }
+.v3-file-dialog__facts code { user-select:all; font:13px ui-monospace,Consolas,monospace }
+.v3-file-dialog__facts > div:last-child { grid-column:1 / -1; padding:10px 12px; background:var(--v3-page); border-radius:5px }
+.v3-file-dialog__body > footer { margin-top:20px; justify-content:flex-end; flex-wrap:wrap }
+.v3amp .v3-file-dialog__body > footer button { display:flex; align-items:center; gap:6px; padding:9px 14px }
+.v3-file-dialog__body button:focus-visible { outline:2px solid var(--v3-accent); outline-offset:2px }
+@media(max-width:520px){ .v3-file-dialog__facts { grid-template-columns:minmax(0,1fr) } }

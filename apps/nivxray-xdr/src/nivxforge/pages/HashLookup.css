@@ -23,6 +23,15 @@
 .nv-hash button:enabled:hover { background:#084e8d; }
 .nv-hash :focus-visible { outline:2px solid var(--cyan); outline-offset:2px; }
 .nv-hash__result { flex-basis:100%; display:flex; gap:8px 20px; flex-wrap:wrap; border-top:1px solid var(--border); padding-top:12px; }
+.nv-hash__picker {
+  display:flex; align-items:center; gap:10px 16px; flex-wrap:wrap; flex-basis:100%; min-width:0;
+  background:var(--panel2); border:1px solid var(--border); border-radius:7px; padding:12px;
+}
+.nv-hash__picker input[hidden] { display:none }
+.nv-hash__picker > p { flex:1 1 260px; line-height:1.5; color:var(--text-dim) }
+.nv-hash__selection { flex-basis:100%; min-width:0; overflow-wrap:anywhere; border-top:1px solid var(--border); padding-top:10px }
+.nv-hash__selection:empty { display:none }
+.nv-hash__selection p { line-height:1.5; margin-top:4px; color:var(--text-dim) }
 @media (max-width:680px) {
   .nv-hash form { order:2; flex-basis:100%; flex-wrap:wrap; }
   .nv-hash__result { order:3; }

@@ -9,7 +9,7 @@ import CrucibleStatus from "./CrucibleStatus";
 import "./EdrCruciblePage.css";
 
 const sections = [
-  ["analysis", "File Analysis", "Use a file SHA-256 to review the static evidence available for this customer."],
+  ["analysis", "File Analysis", "Check a file or its SHA-256. You can request static analysis if the private station has approved the file."],
   ["submissions", "Submitted Files", "Follow linked submissions from intake to their latest recorded analysis state."],
   ["reports", "Analysis Reports", "Review report findings alongside their source, coverage and limitations."],
   ["installers", "Application & Installer Analysis", "Review application and package evidence. Static findings cannot establish what an installer changed."],
@@ -52,7 +52,7 @@ function Review({ scope, section }) {
     </section>}
     <div className="nv-sandbox__intro">
       <div><h2>{title}</h2><p>{hint}</p>
-        <HashLookup customer={scope.tenant} initialHash={sha256} onDigest={setHash}
+        <HashLookup customer={scope.tenant} initialHash={sha256} onDigest={setHash} localFile={view === "analysis"}
                     prevalence={view === "prevalence"} />
         {sha256 && <p className="nv-sandbox__digest">Selected SHA-256 <code>{sha256}</code></p>}
       </div>
@@ -63,6 +63,12 @@ function Review({ scope, section }) {
           </button>
         </div>
         <CrucibleStatus key={revision} customer={scope.tenant} />
+        {view === "analysis" && <dl className="nv-sandbox__policy" aria-label="Analysis policy">
+          <div><dt>Submission</dt><dd>Operator approval</dd></div>
+          <div><dt>Endpoint file retrieval</dt><dd>Off</dd></div>
+          <div><dt>Automatic submission</dt><dd>Off</dd></div>
+          <div><dt>Windows execution</dt><dd>Unavailable</dd></div>
+        </dl>}
       </aside>
     </div>
     <SandboxEvidence sha256={sha256} view={view} />
