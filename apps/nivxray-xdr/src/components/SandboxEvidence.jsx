@@ -4,7 +4,7 @@ import api from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { activeTenant, TENANT_HEADER } from "@/lib/tenant";
 import "./SandboxEvidence.css";
-import { ObservationLookup } from "./ControlReference";
+import { ObservationLookup, freshControlHash } from "./ControlReference";
 
 const messages = {
   checking: "Checking your evidence permissions and the signed report index…",
@@ -145,22 +145,25 @@ function Review({tenant,hash,view,external}) {
     };
   },[read,clearLimit,checkLimit]);
   const busy=["checking","sending"].includes(data.state);
+  const automatic=hash===freshControlHash;
+  const readOnlyControl=automatic && data.state==="outside_policy";
   const Icon=data.state==="verified"?FileCheck:data.state==="requested"?Clock3:
     ["denied","error"].includes(data.state)?ShieldAlert:FileSearch;
   return <section className="cr-review" data-state={data.state} aria-label="Private analysis">
     <div className="cr-review__line"><Icon size={18} aria-hidden="true"/>
-      <strong>{data.state==="verified"?"Verified Crucible receipt":"On-demand static analysis"}</strong>
+      <strong>{readOnlyControl ? "Endpoint static analysis" : data.state==="verified"?"Verified Crucible receipt":"On-demand static analysis"}</strong>
       <button type="button" onClick={()=>read()} disabled={busy || revoked.current}>
         <RefreshCw size={14} aria-hidden="true"/> Refresh status</button>
     </div>
     <div role="status" aria-live="polite">
-      {data.state==="verified"?<Receipt report={data.report}/>:<p>{messages[data.state]}</p>}
+      {readOnlyControl ? <p>This control is reserved for the endpoint sensor. On-demand submission is disabled.</p> :
+        data.state==="verified"?<Receipt report={data.report}/>:<p>{messages[data.state]}</p>}
       {data.state==="requested" && <p>Requested {stamp(data.requested_at)} · Expires {stamp(data.expires_at)}. Refresh after the station completes.</p>}
     </div>
-    {data.state==="eligible" && view==="analysis" && !external &&
+    {!automatic && data.state==="eligible" && view==="analysis" && !external &&
       <button type="button" className="cr-review__request" onClick={()=>read(true)}>Request static analysis</button>}
     {view==="retrospective" && <p>{instructions.retrospective}</p>}
-    {["eligible","waiting","requested","verified"].includes(data.state) &&
+    {(readOnlyControl || ["eligible","waiting","requested","verified"].includes(data.state)) &&
       <ObservationLookup key={tenant+hash} tenant={tenant} sha256={hash}/>}
     <small>Audit only · No file upload to the console · No endpoint response</small>
   </section>;
