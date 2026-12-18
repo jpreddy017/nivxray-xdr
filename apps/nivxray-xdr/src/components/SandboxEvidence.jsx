@@ -15,8 +15,8 @@ const messages = {
   refresh_required: "Details are hidden after 90 seconds. Refresh status to recheck permissions and show any current evidence.",
   receipt_expired: "The ten-minute receipt window ended. Refresh status to check for current evidence. Earlier reports may still be available in the private Crucible workspace.",
   request_expired: "The ten-minute request window ended. Refresh status to check for a receipt. The request timeout does not tell us whether analysis ran.",
-  waiting: "No current signed receipt is available here. Check the private Crucible workspace for earlier reports.",
-  eligible: "No current signed receipt is available here. This approved text control is eligible for analysis. Check the private Crucible workspace for earlier reports.",
+  waiting: "No active receipt for an on-demand scan. Earlier reports linked to a device appear separately under Endpoint file evidence.",
+  eligible: "This text control is eligible for an on-demand scan. Earlier reports linked to a device appear separately under Endpoint file evidence.",
   requested: "Waiting for the private station operator to approve the file and run the static analysis.",
   sending: "Requesting private analysis…",
 };
@@ -149,7 +149,7 @@ function Review({tenant,hash,view,external}) {
     ["denied","error"].includes(data.state)?ShieldAlert:FileSearch;
   return <section className="cr-review" data-state={data.state} aria-label="Private analysis">
     <div className="cr-review__line"><Icon size={18} aria-hidden="true"/>
-      <strong>{data.state==="verified"?"Verified Crucible receipt":"Private static analysis"}</strong>
+      <strong>{data.state==="verified"?"Verified Crucible receipt":"On-demand static analysis"}</strong>
       <button type="button" onClick={()=>read()} disabled={busy || revoked.current}>
         <RefreshCw size={14} aria-hidden="true"/> Refresh status</button>
     </div>
