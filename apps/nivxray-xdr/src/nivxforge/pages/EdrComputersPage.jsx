@@ -16,6 +16,7 @@ import { KeyRound, RefreshCw, Search } from "lucide-react";
 
 import NivXForgeConsole from "@/nivxforge/NivXForgeConsole";
 import { getComputers } from "@/nivxforge/onboardingApi";
+import DeliveryReview from "@/nivxforge/components/DeliveryReview";
 import {
   CUSTOMER_NONE, CUSTOMER_PENDING, CUSTOMER_READY, CUSTOMER_SEALED,
   useActingCustomer,
@@ -50,7 +51,7 @@ function Count({ value, basis }) {
   );
 }
 
-function ContextPane({ row, onClose, win = 24 }) {
+function ContextPane({ row, onClose, tenant, win = 24 }) {
   const nav = useNavigate();
   return (
     <aside className="ctx-pane" data-testid="edr-computer-pane">
@@ -72,6 +73,7 @@ function ContextPane({ row, onClose, win = 24 }) {
         <div className="basis" data-testid="edr-pane-status-basis">
           {row.status_basis}
         </div>
+        <DeliveryReview tenant={tenant} endpoint={row.endpoint_id} />
       </div>
 
       <div className="ctx-sec">
@@ -128,7 +130,7 @@ function ContextPane({ row, onClose, win = 24 }) {
           <span className="k">Last heartbeat</span>
           <span className="v"><Ago iso={row.telemetry?.last_heartbeat_at} /></span>
           <span className="k">Events received</span>
-          <span className="v">{(row.telemetry?.event_count ?? 0).toLocaleString()}</span>
+          <span className="v">{row.telemetry?.event_count?.toLocaleString() ?? <NA label="NOT REPORTED" />}</span>
           <span className="k">Sensor queue</span>
           <span className="v">
             {row.telemetry?.queue_depth_at_sensor ?? <NA label="NOT REPORTED" />}
@@ -243,7 +245,8 @@ export default function EdrComputersPage() {
       connected: by("CONNECTED"),
       noTelemetry: by("ENROLLED_NO_TELEMETRY") + by("NOT_ENROLLED"),
       silent: by("SILENT") + by("ALIVE_NO_RECENT_TELEMETRY"),
-      detections: all.reduce((n, r) => n + (r.detections_24h || 0), 0),
+      detections: all.every(r => Number.isSafeInteger(r.detections_24h) && r.detections_24h >= 0)
+        ? all.reduce((n, r) => n + r.detections_24h, 0) : null,
     };
   }, [data]);
 
@@ -273,8 +276,8 @@ export default function EdrComputersPage() {
         ? <span className="mono">{r.sensor_version}</span>
         : <NA label="NOT REPORTED" /> },
     { key: "events", label: "Events", cls: "num",
-      sortValue: (r) => r.telemetry?.event_count || 0,
-      render: (r) => (r.telemetry?.event_count ?? 0).toLocaleString() },
+      sortValue: (r) => r.telemetry?.event_count ?? -1,
+      render: (r) => r.telemetry?.event_count?.toLocaleString() ?? <NA label="NOT REPORTED" /> },
     { key: "detections_24h", label: `Det · ${WINDOW_LABEL[win] || `${win}h`}`,
       cls: "num", title: "Detection matches inside the selected window",
       render: (r) => <Count value={r.detections_24h}
@@ -341,6 +344,7 @@ export default function EdrComputersPage() {
                testid="edr-kpi-silent" />
           <Kpi label={`Detections · ${WINDOW_LABEL[win] || `${win}h`}`}
                value={counts.detections} tone="red"
+               title={counts.detections == null ? "Detection counts are unavailable for one or more computers." : undefined}
                testid="edr-kpi-detections" />
         </div>
       ) : null}
@@ -401,7 +405,9 @@ export default function EdrComputersPage() {
             </div>
           ) : null}
         </div>
-        {sel ? <ContextPane row={sel} win={win} onClose={() => setSel(null)} /> : null}
+        {sel && customer.state === CUSTOMER_READY && data?.tenant_id === customer.tenant &&
+          rows.includes(sel) ? <ContextPane row={sel} tenant={customer.tenant} win={win}
+                                           onClose={() => setSel(null)} /> : null}
       </div>
     </NivXForgeConsole>
   );

@@ -97,7 +97,10 @@ describe("Live Query", () => {
     api.get.mockImplementation(route(z, hist([z])));
     mount();
     const empty = await screen.findByTestId("lq-rows-empty");
-    expect(empty.textContent).toMatch(/is running under definitelynotaprocess right now/);
+    expect(empty.textContent).toContain("At collection time");
+    expect(empty.textContent).toContain("no matches for definitelynotap.");
+    expect(screen.getByTestId("lq-result").textContent).not.toContain("right now");
+    expect(screen.getByTestId("lq-meaning").textContent).toContain("2026-11-03 15:25:57Z");
     expect(empty.textContent).toMatch(/not a failure/);
     expect(empty.textContent).toMatch(/stored telemetry was not searched/);
     // a truncated comparison is never presented as an exact one

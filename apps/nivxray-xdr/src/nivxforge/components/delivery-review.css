@@ -1,0 +1,43 @@
+.nv-delivery {
+  --delivery-accent: var(--amber, #c18626);
+  border: 1px solid color-mix(in srgb, currentColor 15%, transparent);
+  border-inline-start: 3px solid var(--delivery-accent);
+  border-radius: 6px;
+  padding: 9px 13px;
+  margin: 10px 0 14px;
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.nv-delivery[data-state="BLIND_NO_DELIVERY"] { --delivery-accent: var(--red, #da5862); }
+.nv-delivery[data-state="DELIVERING"] { --delivery-accent: var(--mint, #329e82); }
+.nv-delivery[data-state="CHECKING"] { --delivery-accent: currentColor; }
+.nv-delivery-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 13px; }
+.nv-delivery-state {
+  border-radius: 4px;
+  font-weight: 650;
+  padding: 2px 7px;
+  background: color-mix(in srgb, var(--delivery-accent) 16%, transparent);
+}
+.nv-delivery-line button {
+  cursor: pointer;
+  border: 1px solid color-mix(in srgb, currentColor 24%, transparent);
+  background: transparent;
+  color: inherit;
+  border-radius: 5px;
+  display: inline-flex;
+  align-items: center;
+  margin-inline-start: auto;
+  gap: 5px;
+  padding: 4px 8px;
+  font-size: inherit;
+}
+.nv-delivery-line button:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
+.nv-delivery-line button:disabled { opacity: .6; cursor: wait; }
+.nv-delivery p { margin: 5px 0 0; }
+.nv-delivery summary { cursor: pointer; margin-top: 4px; width: fit-content; }
+.nv-delivery :is(summary, button):focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.nv-delivery dl { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 8px 0 2px; }
+.nv-delivery dt { font-size: 11px; opacity: .8; }
+.nv-delivery dd { margin: 0; font-weight: 600; }

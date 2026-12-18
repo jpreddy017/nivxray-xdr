@@ -5,9 +5,12 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { bindServerTenant, resetServerTenant } from "@/lib/tenant";
 import api from "@/lib/api";
+import { getTelemetryFreshness } from "@/nivxforge/edrApi";
 import TrajectoryPage from "../TrajectoryPage";
 
 vi.mock("@/lib/api", () => ({ default: { get: vi.fn(), post: vi.fn() } }));
+// Keep delivery reads separate from the trajectory polling sequence.
+vi.mock("@/nivxforge/edrApi", () => ({ getTelemetryFreshness: vi.fn(), fileSightings: vi.fn() }));
 vi.mock("../Grid", () => ({ default: () => null }));
 vi.mock("../Header", () => ({ default: ({ data }) => <div data-testid="host">{data?.computer?.hostname}</div> }));
 vi.mock("../Navigator", () => ({ default: ({ onView }) => <button onClick={() => onView({ t0: Date.parse("2026-10-29T00:00:00Z"), t1: Date.parse("2026-10-30T00:00:00Z") })}>Other day</button> }));
@@ -41,8 +44,24 @@ beforeEach(() => {
   Object.defineProperty(document, "visibilityState", { configurable: true, get: () => visibility });
   vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
   api.get.mockReset();
+  getTelemetryFreshness.mockReset().mockResolvedValue(null);
 });
 afterEach(() => { cleanup(); resetServerTenant(); vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+it("delivers scoped sensor status independently of a stalled history request", async () => {
+  api.get.mockImplementationOnce(() => new Promise(() => {}));
+  getTelemetryFreshness.mockResolvedValueOnce({
+    fleet: { scope: "CALLER_AUTHORISED_FLEET", evaluated_at: "2026-11-01T10:00:00Z" },
+    count: 1, endpoints: [{ tenant_id: "acme-corp", endpoint_id: "ep_fixture",
+      delivery: { state: "BLIND_NO_DELIVERY", basis: "CREDENTIAL_REVOKED" } }],
+  });
+  await mount();
+  expect(screen.getByText("Credential revoked")).toBeTruthy();
+  expect(getTelemetryFreshness).toHaveBeenCalledWith("ep_fixture", expect.objectContaining({ signal: expect.anything() }));
+  await tick(30000);
+  expect(getTelemetryFreshness).toHaveBeenCalledTimes(1);
+  expect(api.get).toHaveBeenCalledTimes(1);
+});
 
 it("refreshes without clearing the displayed activity while the next read is pending", async () => {
   let finish;

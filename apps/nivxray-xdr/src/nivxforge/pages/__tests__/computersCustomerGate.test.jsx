@@ -4,7 +4,7 @@
 // before the console resolved the acting customer — so an authenticated
 // analyst saw `403 TENANT_REQUIRED` in the console and a failure on screen.
 // The server's refusal was CORRECT; the client must not provoke it.
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -20,6 +20,7 @@ vi.mock("@/nivxforge/NivXForgeConsole", () => ({
   useIncidentContext: () => ({}),
 }));
 vi.mock("@/nivxforge/onboardingApi", () => ({ getComputers: vi.fn() }));
+vi.mock("@/nivxforge/edrApi", () => ({ getTelemetryFreshness: vi.fn(async () => null) }));
 
 const OWN = "acme-corp";
 const FOREIGN = "contoso-corp";
@@ -58,6 +59,24 @@ describe("no tenant-scoped request is made before a customer is resolved", () =>
     mount();
     await waitFor(() => expect(screen.getByText("WS-ONE")).toBeTruthy());
     expect(getComputers).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("edr-kpi-detections").textContent).not.toContain("N/A");
+  });
+
+  it("keeps missing event and detection counts distinct from zero and scopes the delivery pane", async () => {
+    const response = fleet("WS-ONE");
+    response.tenant_id = OWN;
+    response.computers[0].telemetry = {};
+    response.computers[0].detections_24h = null;
+    getComputers.mockResolvedValue(response);
+    bindServerTenant(OWN, { switchable: false });
+    mount();
+    const host = await screen.findByText("WS-ONE");
+    expect(screen.getByTestId("edr-kpi-detections").textContent).toContain("N/A");
+    expect(screen.getByTestId("edr-computers-table").textContent).toContain("NOT REPORTED");
+    fireEvent.click(host);
+    expect(await screen.findByText("Unverified")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("edr-status-SILENT"));
+    expect(screen.queryByTestId("sensor-delivery")).toBeNull();
   });
 
   it("states 'select a customer' instead of failing when none is selected", () => {

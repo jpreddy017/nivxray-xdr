@@ -15,6 +15,7 @@ import { useSearchParams } from "react-router-dom";
 import { useActingCustomer, readActingCustomer, CUSTOMER_READY } from "@/lib/actingCustomer";
 import NivXForgeConsole from "@/nivxforge/NivXForgeConsole";
 import { listQueries, liveQuery, queryResult } from "@/nivxforge/edrApi";
+import DeliveryReview from "@/nivxforge/components/DeliveryReview";
 
 const utc = (iso, len = 19) => {
   if (!iso) return "—";
@@ -173,6 +174,7 @@ function QueryView({ tenant, device }) {
           first observed, which cannot say what is running at this moment.
         </p>
 
+        <DeliveryReview tenant={tenant} endpoint={device || q?.endpoint_id} />
         {device ? (
           <form onSubmit={ask} style={{ display: "flex", gap: 10, alignItems: "center",
                                         margin: "18px 0 6px", flexWrap: "wrap" }}>
@@ -229,7 +231,9 @@ function QueryView({ tenant, device }) {
             </div>
 
             <p style={{ fontSize: 12, opacity: 0.75, marginTop: 10 }} data-testid="lq-meaning">
-              {q.status_meaning}
+              {["COMPLETED_NO_MATCHES", "COMPLETED_WITH_MATCHES"].includes(q.status)
+                ? `Point-in-time result · ${q.collected_at ? utc(q.collected_at) : "collection time unavailable"}. This answer describes the recorded process list only.`
+                : q.status_meaning}
             </p>
 
             <dl style={{ display: "grid", gridTemplateColumns: "auto 1fr", gap: "4px 16px",
@@ -274,7 +278,7 @@ function QueryView({ tenant, device }) {
             ) : (
               <div className="x-empty" data-testid="lq-rows-empty" style={{ marginTop: 14 }}>
                 {q.status === "COMPLETED_NO_MATCHES"
-                  ? `Nothing on ${q.endpoint_id} is running under ${q.process_name} right now. The endpoint answered; this is not a failure, and stored telemetry was not searched to fill it in.`
+                  ? `At collection time, the sensor on ${q.endpoint_id} reported no matches for ${q.name_compared || (q.name_truncated ? "the shortened name" : q.process_name)}. This is a completed response, not a failure. The endpoint was queried directly and stored telemetry was not searched.`
                   : q.status_meaning}
               </div>
             )}

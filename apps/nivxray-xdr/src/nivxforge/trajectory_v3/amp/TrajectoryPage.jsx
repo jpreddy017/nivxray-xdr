@@ -4,6 +4,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { sandboxEnabled, stagePivot, useSandboxScope } from "@/nivxforge/components/SandboxPivot";
 import { eventDigest, sha256 } from "./fileDigest";
 import FileAnalysisDialog from "./FileAnalysisDialog";
+import DeliveryReview from "@/nivxforge/components/DeliveryReview";
 import { activeTenant } from "@/lib/tenant";
 import api from "@/lib/api";
 import { fileSightings } from "@/nivxforge/edrApi";
@@ -540,6 +541,8 @@ function TrajectoryCanvas({ device, customer, sandbox }) {
   return (
     <div className="v3amp" data-testid="v3-page" style={{ color: C.text, padding: "20px 24px", background: C.page, minHeight: "100%" }} onClick={() => { setMenu(null); setShowF(false); }}>
       <style>{CSS}</style>
+      {!perf && !scenario && customer.state === CUSTOMER_READY &&
+        <DeliveryReview tenant={customer.tenant} endpoint={device} />}
       {readError && <div role={readError.neutral ? "status" : "alert"} data-testid="v3-read-error"
         data-error-kind={readError.kind} data-retryable={String(!!readError.retryable)}
         style={{ padding: 12, marginBottom: 12, border: `1px solid ${readError.neutral ? C.line : C.amber}`, color: C.text }}>
