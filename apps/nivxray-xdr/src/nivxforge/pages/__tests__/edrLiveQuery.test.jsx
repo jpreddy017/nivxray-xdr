@@ -54,6 +54,15 @@ beforeEach(() => { bindServerTenant("default"); api.get.mockReset(); api.post.mo
 afterEach(() => { cleanup(); resetServerTenant(); });
 
 describe("Live Query", () => {
+  it("renders a Windows read with a text coverage limitation and no path", async () => {
+    const win=q({process_name:"winlogon.exe",name_compared:"winlogon.exe",
+      match_basis:"Exact Windows executable name",sensor_version:"win-read-1",
+      rows:[{pid:762,name:"winlogon.exe"}],not_observed:"Paths and command lines"});
+    api.get.mockImplementation(route(win,hist([win])));
+    mount();
+    expect((await screen.findByTestId("lq-not-observed")).textContent).toContain("Paths and command lines");
+    expect(screen.getByTestId("lq-row-0").textContent).toContain("Not collected");
+  });
   it("refuses to read or submit with a sealed customer", () => {
     sealTenantAuthority();
     mount();

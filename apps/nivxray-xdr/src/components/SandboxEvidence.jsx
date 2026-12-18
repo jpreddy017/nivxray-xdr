@@ -4,6 +4,7 @@ import api from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { activeTenant, TENANT_HEADER } from "@/lib/tenant";
 import "./SandboxEvidence.css";
+import { ObservationLookup } from "./ControlReference";
 
 const messages = {
   checking: "Checking your evidence permissions and the signed report index…",
@@ -159,6 +160,8 @@ function Review({tenant,hash,view,external}) {
     {data.state==="eligible" && view==="analysis" && !external &&
       <button type="button" className="cr-review__request" onClick={()=>read(true)}>Request static analysis</button>}
     {view==="retrospective" && <p>{instructions.retrospective}</p>}
+    {["eligible","waiting","requested","verified"].includes(data.state) &&
+      <ObservationLookup key={tenant+hash} tenant={tenant} sha256={hash}/>}
     <small>Audit only · No file upload to the console · No endpoint response</small>
   </section>;
 }

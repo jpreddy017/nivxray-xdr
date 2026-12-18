@@ -16,6 +16,7 @@ import { useActingCustomer, readActingCustomer, CUSTOMER_READY } from "@/lib/act
 import NivXForgeConsole from "@/nivxforge/NivXForgeConsole";
 import { listQueries, liveQuery, queryResult } from "@/nivxforge/edrApi";
 import DeliveryReview from "@/nivxforge/components/DeliveryReview";
+import { ControlReference } from "@/components/ControlReference";
 
 const utc = (iso, len = 19) => {
   if (!iso) return "—";
@@ -92,6 +93,7 @@ function QueryView({ tenant, device }) {
   const [err, setErr] = useState(null);
   const [historyError, setHistoryError] = useState(null);
   const [revision, setRevision] = useState(0);
+  const [detailRevision, setDetailRevision] = useState(0);
   const refresh = useCallback(() => setRevision(r => r + 1), []);
   const alive = useRef(false);
   const posting = useRef(false);
@@ -132,6 +134,15 @@ function QueryView({ tenant, device }) {
             (d.status === "COMPLETED_NO_MATCHES" && (d.rows.length || d.match_count !== 0))) {
           throw Error("The returned process evidence is inconsistent.");
         }
+        if (d.sensor_version === "win-read-1" && d.status.startsWith("COMPLETED") &&
+            (d.command_state !== "EXECUTED" || d.match_count !== d.rows.length ||
+             !Number.isInteger(d.processes_examined) || d.processes_examined < Math.max(1,d.rows.length) ||
+             !Number.isFinite(Date.parse(d.collected_at)) || !/^winlogon\.exe$/i.test(d.process_name) ||
+             d.rows.some(r => !Number.isInteger(r?.pid) || r.pid < 1 || !/^winlogon\.exe$/i.test(r.name)) ||
+             new Set(d.rows.map(r=>r.pid)).size !== d.rows.length)) {
+          throw Error("The Windows process evidence could not be verified.");
+        }
+        setErr(null);
         setQ(d);
         if (["QUEUED", "RUNNING"].includes(d.status)) timer = setTimeout(tick, 5000);
         else refresh();
@@ -141,7 +152,7 @@ function QueryView({ tenant, device }) {
     };
     tick();
     return () => { live = false; clearTimeout(timer); };
-  }, [current, device, openQuery, refresh, tenant]);
+  }, [current, device, openQuery, refresh, tenant, detailRevision]);
 
   const ask = async e => {
     e.preventDefault();
@@ -170,6 +181,7 @@ function QueryView({ tenant, device }) {
           One read-only question, answered by the endpoint when it claims the query:
           <b> which running processes match this exact name on this computer now</b>.
           Linux process names are compared on up to 15 characters.
+          The Windows pilot requires an active collector and accepts only <code>winlogon.exe</code>.
           Stored telemetry is never searched — polling records when a process was
           first observed, which cannot say what is running at this moment.
         </p>
@@ -268,7 +280,7 @@ function QueryView({ tenant, device }) {
                       <td style={{ padding: "4px 14px 4px 0" }}>{r.name || "—"}</td>
                       <td style={{ padding: "4px 0" }}>
                         {r.path || <span style={{ opacity: 0.6 }}>
-                          not readable{r.path_unavailable ? ` · ${r.path_unavailable}` : ""}
+                          {q.sensor_version === "win-read-1" ? "Not collected" : "not readable"}{r.path_unavailable ? ` · ${r.path_unavailable}` : ""}
                         </span>}
                       </td>
                     </tr>
@@ -283,11 +295,13 @@ function QueryView({ tenant, device }) {
               </div>
             )}
 
-            {q.not_observed?.length > 0 && (
+            {(typeof q.not_observed === "string" || Array.isArray(q.not_observed)) && q.not_observed.length > 0 && (
               <p style={{ fontSize: 11.5, opacity: 0.62, marginTop: 10 }} data-testid="lq-not-observed">
-                Not collected by this query: {q.not_observed.join(" · ")}.
+                This query excludes {Array.isArray(q.not_observed) ? q.not_observed.filter(x=>typeof x==="string").join(" · ") : q.not_observed}.
               </p>
             )}
+            {q.sensor_version === "win-read-1" && q.status === "COMPLETED_WITH_MATCHES" &&
+              <ControlReference tenant={tenant} device={q.endpoint_id} query={q.query_id} control={q.file_control}/>}
           </section>
         )}
 
@@ -296,7 +310,7 @@ function QueryView({ tenant, device }) {
             <h2 style={{ fontSize: 13, letterSpacing: ".04em", textTransform: "uppercase", opacity: 0.7, margin: 0 }}>
               History{device ? " · this computer" : ""}
             </h2>
-            <button className="x-btn" onClick={refresh} data-testid="edr-live-query-refresh"
+            <button className="x-btn" onClick={()=>{ refresh(); setDetailRevision(v=>v+1); }} data-testid="edr-live-query-refresh"
                     style={{ fontSize: 11.5 }}><RefreshCw size={12} /> Refresh</button>
           </div>
           {historyError ? <div role="alert">{String(historyError)}</div> : !list ? (
