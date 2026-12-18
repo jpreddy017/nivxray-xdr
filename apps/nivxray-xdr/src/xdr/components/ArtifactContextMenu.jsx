@@ -136,13 +136,13 @@ export default function ArtifactContextMenu({
                              onClose(); }}
             testid="edr-ctx-file-trajectory" />
 
-      <Section label="Investigate · NivXRay EDR" />
-      <Item label="Open in NivXRay EDR (this endpoint)"
+      <Section label="Investigate · NivXForge EDR" />
+      <Item label="Open in NivXForge EDR (this endpoint)"
             hint={device ? "carries customer · endpoint · incident · evidence"
                          : "this observation names no endpoint"}
             disabled={!device}
             onClick={() => {
-              navigate(buildEdrPivot({
+              const href = buildEdrPivot({
                 device,
                 incidentId: params.get("incident_id")
                   || params.get("incident"),
@@ -152,7 +152,8 @@ export default function ArtifactContextMenu({
                 eventIid: evt.event_iid,
                 processIid: evt.process_iid,
                 at: evt.timestamp,
-              }));
+              });
+              if (href) window.open(href, "_blank", "noopener,noreferrer");
               onClose();
             }}
             testid="edr-ctx-open-in-edr" />

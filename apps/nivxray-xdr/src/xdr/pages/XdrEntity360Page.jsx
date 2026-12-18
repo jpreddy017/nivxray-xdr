@@ -36,7 +36,7 @@ import StaticAnalysisBridge from "@/xdr/components/StaticAnalysisBridge";
 import { compileQuery, searchCorpus } from "@/xdr/components/TrajectoryNavigator";
 import TrajectoryFiltersModal, { applyFilters }
   from "@/xdr/components/TrajectoryFiltersModal";
-import { getDeviceTrajectory } from "@/nivxforge/edrApi";
+import { getDeviceTrajectory } from "@/xdr/integrations/endpointApi";
 import {
   dedupeObservations, compromiseSpans, caseReferences, tsOf, fmtUtc,
   severityTier, TIER_MALICIOUS, GLYPHS,

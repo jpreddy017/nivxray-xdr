@@ -8,12 +8,16 @@
  */
 import React, { lazy, Suspense } from "react";
 import { Routes, Route, Navigate, useLocation, useParams } from "react-router-dom";
-import { HOME_PATH } from "@/productScope";
+import { HOME_PATH, documentTitleFor } from "@/productScope";
 import ProductScopeGuard from "@/components/ProductScopeGuard";
 
 import { useAuth } from "@/lib/auth";
 import { useAccess } from "@/xdr/access/AccessProvider";
 import LoginPage from "@/pages/LoginPage";
+import ForgotPasswordPage from "@/pages/ForgotPasswordPage";
+import ResetPasswordPage from "@/pages/ResetPasswordPage";
+import AccountsPage from "@/pages/AccountsPage";
+import ForcedPasswordChange from "@/components/ForcedPasswordChange";
 
 const XdrDashboardPage        = lazy(() => import("@/xdr/pages/XdrDashboardPage"));
 // B2-NAV · `/xdr/control-center` is the canonical landing. The previous
@@ -119,7 +123,7 @@ const EdrNotImplementedPage =
 function Protected({ children }) {
   const { user, loading } = useAuth();
   const location = useLocation();
-  if (loading) return null;
+  if (loading) return <RouteFallback />;
   if (!user) {
     // Preserve the requested URL so login can bounce back.
     const returnTo = encodeURIComponent(location.pathname + location.search);
@@ -140,7 +144,7 @@ function Protected({ children }) {
  */
 function RequirePermission({ anyOf, label, children }) {
   const access = useAccess();
-  if (access.loading) return null;
+  if (access.loading) return <RouteFallback />;
   if (access.canAny(anyOf) !== false) return children;
   return (
     <XdrShellGuardShell>
@@ -209,6 +213,19 @@ function RouteFallback() {
 }
 
 export default function App() {
+  const { user, mustChangePassword, resolveSession } = useAuth();
+  const { pathname } = useLocation();
+  React.useEffect(() => { document.title = documentTitleFor(pathname); }, [pathname]);
+  // An administrator reset gates every authenticated route behind 428 until
+  // the password is replaced, so this blocks the whole app, not one page.
+  if (mustChangePassword) {
+    return (
+      <ForcedPasswordChange
+        email={user?.email || localStorage.getItem("nvx_email") || "your account"}
+        onChanged={() => resolveSession().catch(() => {})}
+      />
+    );
+  }
   return (
     <Suspense fallback={<RouteFallback />}>
       <ProductScopeGuard>
@@ -223,6 +240,18 @@ export default function App() {
         {/* Y1 · D-3 · second product entry point, same auth engine. */}
         <Route path="/edr/login"
                element={<LoginPage product="NIVXFORGE_EDR" />} />
+
+        {/* Password recovery by emailed single-use link. Unauthenticated by
+            necessity — the whole point is that the password is unknown. Both
+            product entry points share the same screens. */}
+        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+        <Route path="/edr/forgot-password" element={<ForgotPasswordPage />} />
+        <Route path="/reset-password" element={<ResetPasswordPage />} />
+        <Route path="/edr/reset-password" element={<ResetPasswordPage />} />
+
+        {/* Admin account visibility + password reset. */}
+        <Route path="/xdr/accounts" element={<Protected><AccountsPage /></Protected>} />
+        <Route path="/edr/accounts" element={<Protected><AccountsPage /></Protected>} />
 
         {/* Root of the standalone app.  `/xdr` collapses onto
             Incidents — Dashboard is no longer a separate destination

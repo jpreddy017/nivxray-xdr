@@ -18,7 +18,7 @@ import { incidentEntities } from "./IncidentEntities";
 import {
   pivotTrajectory, pivotIocIntelligence, pivotDetectionEvidence,
   pivotRelatedEvents,
-} from "./investigationPivots";
+} from "./investigationPivots.js";
 
 /** @returns [{ id, action, reason, evidence, pivot, authorization }] */
 export function recommendationsFor(incident) {
@@ -127,11 +127,19 @@ export default function RecommendedActions({ incident,
                 requires {r.authorization}
               </NxChip>
             )}
-            <NxButton onClick={() => navigate(r.pivot.to)}
+            {r.pivot.newTab ? (
+              <a href={r.pivot.to} target="_blank" rel="noopener noreferrer"
+                 className="nx-btn" title={r.pivot.why}
+                 data-testid={`${testid}-pivot-${i}`}>
+                {r.pivot.label} <span className="sr-only">(opens in a new tab)</span>
+              </a>
+            ) : (
+              <NxButton onClick={() => navigate(r.pivot.to)}
                       title={r.pivot.why}
                       testid={`${testid}-pivot-${i}`}>
-              {r.pivot.label}
-            </NxButton>
+                {r.pivot.label}
+              </NxButton>
+            )}
           </div>
           <span style={{ fontSize: 11.5, color: "var(--nx-text-dim)",
                          lineHeight: 1.55 }}>

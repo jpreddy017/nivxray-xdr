@@ -12,7 +12,7 @@ import { Link } from "react-router-dom";
 import { Loader2, ShieldAlert, GitBranch, FlaskConical, FileSearch } from "lucide-react";
 
 import Pivot from "@/xdr/components/Pivot";
-import { getObservationNarrative } from "@/nivxforge/edrApi";
+import { getObservationNarrative } from "@/xdr/integrations/endpointApi";
 import {
   glyphFor, severityTier, TIER_COLOR, TIER_MALICIOUS, typeTag, shortHash,
 } from "@/xdr/lib/trajectoryModel";

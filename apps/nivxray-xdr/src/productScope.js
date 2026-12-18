@@ -104,3 +104,7 @@ export const brandFor = (scope) => BRANDS[scope] || BRANDS.xdr;
 
 /** Branding for THIS deployment. */
 export const BRAND = brandFor(PRODUCT_SCOPE);
+
+/** Tab title for a path: a combined deployment names the product the path belongs to. */
+export const documentTitleFor = (pathname) =>
+  IS_SCOPED ? BRAND.documentTitle : brandFor(productOfPath(pathname)).documentTitle;

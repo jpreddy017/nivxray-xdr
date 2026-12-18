@@ -22,8 +22,8 @@ import {
   NxPageShell, NxTabs, NxDataTable, NxFlyout, NxEmpty, NxChip,
   NxVerdict, NxMetric, NxFact, NxStatus,
 } from "@/xdr/nx";
-import { listEndpoints } from "@/nivxforge/edrApi";
-import { getSessionContext } from "@/nivxforge/edrApi";
+import { listEndpoints } from "@/xdr/integrations/endpointApi";
+import { getSessionContext } from "@/xdr/api/platformApi";
 import { activeTenant, setActiveTenant } from "@/lib/tenant";
 import "@/xdr/nx/nx-entity.css";
 

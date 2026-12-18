@@ -29,7 +29,7 @@ import {
   getMssKpis, getMssSocQueue, getMssCustomerOperations,
   getMssStateDistribution, getMssDetectionOverview, getMssRecentActivity,
 } from "@/lib/incidentsApi";
-import { getResponseEngineHealth, getPendingApprovals } from "@/nivxforge/edrApi";
+import { getResponseEngineHealth, getPendingApprovals } from "@/xdr/api/platformApi";
 import "@/xdr/nx/nx-cc.css";
 import { apiErrorText } from "@/xdr/nx/apiError";
 import { NxDataTable, NxState, opsLabel } from "@/xdr/nx";

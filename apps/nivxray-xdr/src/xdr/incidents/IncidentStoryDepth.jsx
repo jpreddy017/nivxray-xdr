@@ -37,7 +37,7 @@ import { NxInvSection, NxInvTable, NxInvEmpty, NxInvTech, NxInvMetrics,
 import { apiErrorText } from "@/xdr/nx/apiError";
 import { getIncidentCausalAnalysis,
          getIncidentDeviceTrajectory } from "@/lib/incidentsApi";
-import { pivotsFor } from "./investigationPivots";
+import { pivotsFor } from "./investigationPivots.js";
 import { framesForAnchor, evidenceRefsFor } from "./anchorEvidence";
 
 /* ── vocabulary ─────────────────────────────────────────────────── */
@@ -309,7 +309,13 @@ function Anchors({ anchors, unnamed, incident, testid }) {
         </span>),
     pivots: a.pivots.length
       ? <span style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-          {a.pivots.map((p) => (
+          {a.pivots.map((p) => p.newTab ? (
+            <a key={p.to} href={p.to} target="_blank" rel="noopener noreferrer"
+               className="inv-chip" title={p.why}
+               data-testid={`${testid}-pivot-${slug(a.label)}-${slug(p.label)}`}>
+              {p.label} <span className="sr-only">(opens in a new tab)</span>
+            </a>
+          ) : (
             <button key={p.to} type="button" className="inv-chip"
                     title={p.why}
                     data-testid={`${testid}-pivot-${slug(a.label)}-${slug(p.label)}`}

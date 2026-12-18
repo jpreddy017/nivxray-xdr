@@ -29,7 +29,7 @@
 import React, { useEffect, useState } from "react";
 import { X, FlaskConical, Loader2 } from "lucide-react";
 
-import { getDecodedArtifact, getDecodedArtifactStats } from "@/nivxforge/edrApi";
+import { getDecodedArtifact, getDecodedArtifactStats } from "@/xdr/integrations/artifactApi";
 import { apiErrorText } from "@/xdr/nx/apiError";
 
 const BANNER = "STATIC MALWARE ANALYSIS ONLY · DYNAMIC DETONATION RUNTIME NOT CONFIGURED";

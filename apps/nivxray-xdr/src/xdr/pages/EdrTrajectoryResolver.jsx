@@ -21,7 +21,7 @@ import { Navigate, useSearchParams, Link } from "react-router-dom";
 import { Loader2, Radar } from "lucide-react";
 
 import XdrShell from "@/xdr/XdrShell";
-import { listEndpoints } from "@/nivxforge/edrApi";
+import { listEndpoints } from "@/xdr/integrations/endpointApi";
 import { apiErrorText } from "@/xdr/nx/apiError";
 
 export default function EdrTrajectoryResolver() {

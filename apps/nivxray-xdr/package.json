@@ -9,7 +9,9 @@
     "build": "vite build",
     "vercel-build": "bash scripts/vercel-build.sh",
     "preview": "vite preview --port 3100",
-    "lint": "eslint . --ext js,jsx"
+    "lint": "eslint . --ext js,jsx",
+    "test": "vitest run",
+    "test:watch": "vitest"
   },
   "dependencies": {
     "@vercel/functions": "3.3.0",
@@ -24,7 +26,12 @@
     "vite": "^5.4.8"
   },
   "devDependencies": {
-    "eslint": "^9.11.1"
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/jest-dom": "^7.0.1",
+    "@testing-library/react": "^16.3.3",
+    "eslint": "^9.11.1",
+    "jsdom": "^30.1.3",
+    "vitest": "^2"
   },
   "notes": {
     "boundary": "This package MUST NOT import from /app/frontend/src. See README.md.",

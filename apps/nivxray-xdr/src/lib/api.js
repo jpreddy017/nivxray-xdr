@@ -51,7 +51,7 @@ api.interceptors.response.use(
       // 401 = session expired.  Clear token and bounce to login.
       localStorage.removeItem("nvx_token");
       localStorage.removeItem("nvx_email");
-      if (!window.location.pathname.endsWith("/login")) {
+      if (!/\/(?:login|forgot-password|reset-password)\/?$/.test(window.location.pathname)) {
         window.location.href = "/login";
       }
     }

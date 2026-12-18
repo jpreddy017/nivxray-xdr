@@ -33,7 +33,7 @@ import {
 import XdrShell from "@/xdr/XdrShell";
 import { useAuth } from "@/lib/auth";
 import ExportMenu from "@/xdr/components/ExportMenu";
-import { getFileTrajectory, getFleetSpreadIndex } from "@/nivxforge/edrApi";
+import { getFileTrajectory, getFleetSpreadIndex } from "@/xdr/integrations/endpointApi";
 import { fmtUtc, TELEMETRY_CYAN } from "@/xdr/lib/trajectoryModel";
 import { apiErrorText } from "@/xdr/nx/apiError";
 

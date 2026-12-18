@@ -13,7 +13,7 @@ import React, { useEffect, useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { ChevronRight } from "lucide-react";
 
-import { getSessionContext } from "@/nivxforge/edrApi";
+import { getSessionContext } from "@/xdr/api/platformApi";
 import { activeTenant } from "@/lib/tenant";
 
 /** Route → breadcrumb trail. Deterministic, no fetch, no guessing. */

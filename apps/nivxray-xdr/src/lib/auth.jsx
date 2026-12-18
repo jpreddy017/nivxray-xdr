@@ -9,45 +9,69 @@
  */
 import React, { createContext, useContext, useEffect, useState } from "react";
 import api from "@/lib/api";
+import { resetServerTenant } from "@/lib/tenant";
 
 const AuthCtx = createContext(null);
 
 export function AuthProvider({ children }) {
   const [user, setUser]       = useState(null);
   const [loading, setLoading] = useState(true);
+  // 428 password_change_required: the token is valid but the account is
+  // gated after an administrator reset. This is NOT a failed session, so
+  // the token must be kept rather than cleared.
+  const [mustChangePassword, setMustChangePassword] = useState(false);
+
+  const resolveSession = async (fallbackEmail) => {
+    try {
+      const r = await api.get("/auth/me");
+      setUser(r.data);
+      setMustChangePassword(false);
+      return r.data;
+    } catch (e) {
+      if (e?.response?.status === 428) {
+        const email = fallbackEmail || localStorage.getItem("nvx_email") || "";
+        setUser(email ? { email } : null);
+        setMustChangePassword(true);
+        return null;
+      }
+      throw e;
+    }
+  };
 
   useEffect(() => {
     const token = localStorage.getItem("nvx_token");
-    const email = localStorage.getItem("nvx_email");
     if (!token) { setLoading(false); return; }
-    api.get("/auth/me")
-      .then((r) => setUser(r.data))
+    resolveSession()
       .catch(() => {
         localStorage.removeItem("nvx_token");
         localStorage.removeItem("nvx_email");
+        setUser(null);
       })
       .finally(() => setLoading(false));
-    if (email && !user) setUser({ email });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const login = async (email, password) => {
     const r = await api.post("/auth/login", { email, password });
+    resetServerTenant();
     localStorage.setItem("nvx_token", r.data.access_token);
     localStorage.setItem("nvx_email", r.data.email);
-    const me = await api.get("/auth/me");
-    setUser(me.data);
+    await resolveSession(r.data.email);
   };
 
   const logout = () => {
+    resetServerTenant();
     localStorage.removeItem("nvx_token");
     localStorage.removeItem("nvx_email");
     setUser(null);
+    setMustChangePassword(false);
     window.location.href = "/login";
   };
 
   return (
-    <AuthCtx.Provider value={{ user, loading, login, logout }}>
+    <AuthCtx.Provider
+      value={{ user, loading, login, logout, mustChangePassword, resolveSession }}
+    >
       {children}
     </AuthCtx.Provider>
   );

@@ -12,7 +12,7 @@ import { Loader2, HardDrive, Radar, Search } from "lucide-react";
 import OpenInEdr from "@/xdr/components/OpenInEdr";
 
 import XdrShell from "@/xdr/XdrShell";
-import { listEndpoints } from "@/nivxforge/edrApi";
+import { listEndpoints } from "@/xdr/integrations/endpointApi";
 import { apiErrorText } from "@/xdr/nx/apiError";
 
 const SEV_CLASS = {
